@@ -1,0 +1,7 @@
+[project]
+name = "triage-issues-agent"
+version = "0.1.0"
+description = "Agent IA de triage d'issues GitHub (MCP + RAG + LangGraph) avec tests de non-régression"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = []  # ajoutées au fil des étapes avec `uv add`

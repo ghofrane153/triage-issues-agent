@@ -1,0 +1,8 @@
+# Workflow de non-régression : à compléter à l'étape 8.
+name: eval
+on: [push]
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Évaluation à configurer à l'étape 8"
