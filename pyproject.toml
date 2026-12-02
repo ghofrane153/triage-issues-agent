@@ -5,9 +5,11 @@ description = "Agent IA de triage d'issues GitHub (MCP + RAG + LangGraph) avec t
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
+    "faiss-cpu>=1.16.0",
     "httpx>=0.29.0",
     "langchain-groq>=1.2.1",
     "python-dotenv>=1.2.4",
+    "sentence-transformers>=6.3.0",
 ]  # ajoutées au fil des étapes avec `uv add`
 
 [dependency-groups]

@@ -18,6 +18,8 @@ DOSSIER_DATA = RACINE / "data"
 DOSSIER_RAW = DOSSIER_DATA / "raw"
 DOSSIER_INDEX = DOSSIER_DATA / "index"
 DOSSIER_EVALS = RACINE / "evals"
+DOSSIER_CODE_DEPOT = "fastapi"       # code source du package (pour lire_fichier_depot)
+URL_SITE_DOCS = "https://fastapi.tiangolo.com"  # site public de la documentation
 
 # --- Dépôt open source ciblé ---------------------------------------------------
 # Pour passer au plan B, il suffit de changer ces 3 lignes
