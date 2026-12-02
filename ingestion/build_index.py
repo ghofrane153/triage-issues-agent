@@ -28,6 +28,7 @@ from ingestion.chunking import decouper_markdown
 DOSSIER_DEPOT = config.DOSSIER_RAW / "depot"
 FICHIER_ISSUES = config.DOSSIER_RAW / "issues.jsonl"
 TAILLE_MAX_ISSUE = 1000  # MiniLM ne lit que ~256 tokens : inutile d'en donner plus
+TAILLE_EXTRAIT = 300     # aperçu du corps renvoyé par l'outil MCP
 
 
 def url_doc(fichier: str, ancre: str) -> str:
@@ -56,7 +57,9 @@ def preparer_docs() -> tuple[list[str], list[dict]]:
         for p in decouper_markdown(relatif, chemin.read_text(encoding="utf-8")):
             # Le titre de section aide l'embedding à situer le passage
             textes.append(f"{p.section}\n\n{p.texte}")
-            metas.append({**asdict(p), "url": url_doc(p.fichier, p.ancre)})
+            # id stable et court : c'est lui que l'agent citera comme source
+            metas.append({"id": f"doc-{len(metas)}", **asdict(p),
+                          "url": url_doc(p.fichier, p.ancre)})
     print(f"Docs : {len(fichiers)} fichiers -> {len(textes)} passages")
     return textes, metas
 
@@ -69,8 +72,10 @@ def preparer_issues() -> tuple[list[str], list[dict]]:
     with FICHIER_ISSUES.open(encoding="utf-8") as f:
         issues = [json.loads(ligne) for ligne in f]
     textes = [f"{i['titre']}\n\n{i['corps'][:TAILLE_MAX_ISSUE]}" for i in issues]
+    metas = [{"id": f"issue-{i['numero']}", **i,
+              "extrait": " ".join(i["corps"].split())[:TAILLE_EXTRAIT]} for i in issues]
     print(f"Issues : {len(issues)}")
-    return textes, issues
+    return textes, metas
 
 
 def construire(nom: str, textes: list[str], metas: list[dict], modele) -> None:
