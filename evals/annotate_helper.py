@@ -38,6 +38,8 @@ INFOS = set(get_args(InfoManquante))
 # Répartition visée (30 au total) ; s'il manque des issues d'un type, on complète avec des bugs
 QUOTAS = {"bug": 12, "question": 6, "feature_request": 6, "documentation": 4, "autre": 2}
 GRAINE = 42  # tirage aléatoire reproductible
+# Modèles essayés si MODELE_LEGER a atteint son quota (chaque modèle a son propre quota)
+MODELES_SECOURS = ["openai/gpt-oss-120b"]
 
 
 # ---------- 1. Suggestion de catégorie par un petit LLM --------------------------
@@ -51,11 +53,18 @@ def suggerer_categories(issues: list[dict]) -> dict[int, str]:
     from langchain_groq import ChatGroq
 
     cache = json.loads(CACHE_SUGGESTIONS.read_text(encoding="utf-8")) if CACHE_SUGGESTIONS.exists() else {}
-    llm = ChatGroq(model=config.MODELE_LEGER, temperature=0, max_retries=5)
-    # json_schema + strict : Groq contraint la génération au schéma, donc la réponse
-    # est toujours un JSON valide. En "tool calling" (défaut), gpt-oss-20b répondait
-    # souvent en texte libre ("**question**") -> erreur 400 tool_use_failed.
-    classifieur = llm.with_structured_output(Suggestion, method="json_schema", strict=True)
+    def classifieur_pour(modele: str):
+        # reasoning_effort="low" : gpt-oss "réfléchit" moins -> beaucoup moins de tokens
+        llm = ChatGroq(model=modele, temperature=0, max_retries=2, reasoning_effort="low")
+        # json_schema + strict : Groq contraint la génération au schéma, donc la réponse
+        # est toujours un JSON valide. En "tool calling" (défaut), gpt-oss-20b répondait
+        # souvent en texte libre ("**question**") -> erreur 400 tool_use_failed.
+        return llm.with_structured_output(Suggestion, method="json_schema", strict=True)
+
+    # Quota Groq gratuit : 200 000 tokens/JOUR et 8 000 tokens/minute, PAR MODÈLE.
+    # Si le modèle léger est épuisé (erreur 429), on bascule sur un autre modèle.
+    classifieur = classifieur_pour(config.MODELE_LEGER).with_fallbacks(
+        [classifieur_pour(m) for m in MODELES_SECOURS])
     consigne = ("Classify this FastAPI GitHub issue into one category: bug, feature_request, "
                 "question, documentation, autre (spam, automated alert, translation, off-topic).")
     echecs = []
@@ -143,6 +152,12 @@ def echantillonner(issues: list[dict], suggestions: dict[int, str]) -> list[dict
 # ---------- Commandes -------------------------------------------------------------
 
 def preparer() -> None:
+    # Ne jamais écraser un travail d'annotation déjà commencé
+    if FICHIER_A_ANNOTER.exists() and "--forcer" not in sys.argv:
+        deja = json.loads(FICHIER_A_ANNOTER.read_text(encoding="utf-8"))
+        if any(c.get("valide") for c in deja):
+            sys.exit(f"{FICHIER_A_ANNOTER.name} contient déjà des cas validés à la main : "
+                     "je ne l'écrase pas. Ajoute --forcer pour repartir de zéro.")
     with (config.DOSSIER_RAW / "issues.jsonl").open(encoding="utf-8") as f:
         issues = [json.loads(l) for l in f]
     issues = [i for i in issues if len(i["corps"]) >= 50]  # corps vides : inannotables
@@ -184,6 +199,12 @@ def finaliser() -> None:
                                           "informations_manquantes_attendues", "note")})
     if erreurs:
         sys.exit("Corrige ces erreurs puis relance :\n  " + "\n  ".join(erreurs))
+    if not valides:
+        sys.exit(f"Aucun cas validé dans {FICHIER_A_ANNOTER.name} (0/{len(cas)}) : "
+                 f"{FICHIER_DATASET.name} n'a pas été modifié.\n"
+                 "Pour chaque issue : vérifie categorie_attendue et "
+                 "informations_manquantes_attendues (voir evals/GUIDE_ANNOTATION.md), "
+                 'puis mets "valide": true. Relance ensuite finaliser.')
 
     FICHIER_DATASET.write_text(json.dumps(valides, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[OK] {len(valides)}/{len(cas)} cas validés -> {FICHIER_DATASET}")
@@ -195,6 +216,6 @@ def finaliser() -> None:
 
 if __name__ == "__main__":
     commandes = {"preparer": preparer, "finaliser": finaliser}
-    if len(sys.argv) != 2 or sys.argv[1] not in commandes:
-        sys.exit("Usage : python -m evals.annotate_helper [preparer|finaliser]")
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in commandes:
+        sys.exit("Usage : python -m evals.annotate_helper [preparer [--forcer]|finaliser]")
     commandes[sys.argv[1]]()

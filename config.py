@@ -30,15 +30,26 @@ DOSSIER_DOCS_DEPOT = "docs/en/docs"  # docs anglaises uniquement (pas les traduc
 NB_ISSUES = 200
 
 # --- Modèles -----------------------------------------------------------------
-MODELE_PRINCIPAL = "qwen/qwen3.8-27b"        # rédaction de la fiche
+MODELE_PRINCIPAL = "openai/gpt-oss-120b"     # rédaction de la fiche (meilleur en éval que qwen)
 MODELE_LEGER = "openai/gpt-oss-20b"          # tâches simples (pré-annotation…)
 MODELE_EMBEDDINGS = "sentence-transformers/all-MiniLM-L6-v2"  # tourne sur CPU
 TEMPERATURE = 0.0  # réponses les plus stables possibles (important pour les évals)
+# Effort de raisonnement envoyé à Groq ("none", "low", "medium", "high", "default" selon
+# le modèle). None = on n'envoie rien et le modèle garde son réglage par défaut.
+# Moins de raisonnement = moins de tokens de sortie, donc des évaluations moins chères.
+REASONING_EFFORT: str | None = None
 
-# --- Seuils de non-régression (ajustés à l'étape 7) ----------------------------
+# --- Seuils de non-régression ---------------------------------------------------
 SEUIL_PRECISION_CATEGORIE = 0.70
+SEUIL_PRECISION_INFOS_MANQUANTES = 0.50
 SEUIL_RAPPEL_INFOS_MANQUANTES = 0.60
-SEUIL_CITATIONS_VALIDES = 1.00  # aucune citation inventée tolérée
+SEUIL_CITATIONS_VALIDES = 1.00  # aucune citation invalide tolérée
+MAX_ERREURS_AGENT = 2           # échecs techniques tolérés (quota, sortie invalide…)
+
+# --- Jeux d'évaluation ------------------------------------------------------------
+# Les NB_CAS_DEV premières issues de evals/dataset.json forment le jeu "dev" (on itère
+# dessus) ; les suivantes forment le jeu "test" (vérification finale, rarement lancée).
+NB_CAS_DEV = 30
 
 
 def lire_secret(nom: str) -> str:

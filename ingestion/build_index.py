@@ -27,6 +27,7 @@ from ingestion.chunking import decouper_markdown
 
 DOSSIER_DEPOT = config.DOSSIER_RAW / "depot"
 FICHIER_ISSUES = config.DOSSIER_RAW / "issues.jsonl"
+FICHIER_DATASET = config.DOSSIER_EVALS / "dataset.json"  # jeu de test (étape 6)
 TAILLE_MAX_ISSUE = 1000  # MiniLM ne lit que ~256 tokens : inutile d'en donner plus
 TAILLE_EXTRAIT = 300     # aperçu du corps renvoyé par l'outil MCP
 
@@ -71,11 +72,26 @@ def preparer_issues() -> tuple[list[str], list[dict]]:
         )
     with FICHIER_ISSUES.open(encoding="utf-8") as f:
         issues = [json.loads(ligne) for ligne in f]
+
+    # Les issues du jeu de test ne doivent PAS être dans l'index : sinon l'agent
+    # retrouverait l'issue évaluée elle-même comme "issue similaire" (fuite de données)
+    # et les scores de l'évaluation seraient artificiellement gonflés.
+    a_exclure = numeros_jeu_de_test()
+    total = len(issues)
+    issues = [i for i in issues if i["numero"] not in a_exclure]
+
     textes = [f"{i['titre']}\n\n{i['corps'][:TAILLE_MAX_ISSUE]}" for i in issues]
     metas = [{"id": f"issue-{i['numero']}", **i,
               "extrait": " ".join(i["corps"].split())[:TAILLE_EXTRAIT]} for i in issues]
-    print(f"Issues : {len(issues)}")
+    print(f"Issues : {len(issues)} indexées ({total - len(issues)} exclues car dans le jeu de test)")
     return textes, metas
+
+
+def numeros_jeu_de_test() -> set[int]:
+    """Numéros des issues de evals/dataset.json (vide tant que l'annotation n'est pas finalisée)."""
+    if not FICHIER_DATASET.exists():
+        return set()
+    return {c["numero"] for c in json.loads(FICHIER_DATASET.read_text(encoding="utf-8"))}
 
 
 def construire(nom: str, textes: list[str], metas: list[dict], modele) -> None:
