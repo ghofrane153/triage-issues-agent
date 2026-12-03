@@ -28,6 +28,18 @@ InfoManquante = Literal[
     "cas_usage",             # pour une demande de fonctionnalité : à quoi elle servirait
 ]
 
+# Informations qu'on peut demander selon la catégorie (même règle que
+# evals/GUIDE_ANNOTATION.md). Appliqué par le CODE après le LLM : par exemple,
+# on ne demande jamais la version de Python pour une question ou une traduction.
+INFOS_PAR_CATEGORIE: dict[str, set[str]] = {
+    "bug": {"version_fastapi", "version_python", "environnement", "code_reproductible",
+            "message_erreur", "etapes_reproduction", "comportement_attendu"},
+    "question": {"code_reproductible"},
+    "feature_request": {"cas_usage"},
+    "documentation": set(),
+    "autre": set(),
+}
+
 
 # ---------- Ce que produit le LLM ----------------------------------------------
 

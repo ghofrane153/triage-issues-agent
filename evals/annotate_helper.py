@@ -1,16 +1,21 @@
-"""Étape 6 : aide à l'annotation du jeu de test (30 issues).
+"""Étape 6 : aide à l'annotation du jeu de test.
 
-Deux commandes :
+Trois commandes :
 
 1) preparer : choisit 30 issues variées et pré-remplit un fichier à corriger.
    uv run python -m evals.annotate_helper preparer
-   - un petit LLM (llama-3.1-8b-instant) SUGGÈRE une catégorie pour chaque issue,
+   - un petit LLM (config.MODELE_LEGER) SUGGÈRE une catégorie pour chaque issue,
      uniquement pour choisir un échantillon équilibré (pas seulement des bugs) ;
    - des règles simples (regex) détectent ce qui est présent dans l'issue
      (code, traceback, versions…) pour pré-remplir les informations manquantes ;
    - résultat : evals/a_annoter.json, que TU corriges à la main.
 
-2) finaliser : vérifie tes annotations et produit evals/dataset.json.
+2) completer [N] : ajoute N bugs INCOMPLETS (défaut 15) à la fin de a_annoter.json,
+   sans toucher aux cas déjà annotés. Sert à avoir assez d'informations manquantes
+   attendues pour que la précision / le rappel soient stables.
+   uv run python -m evals.annotate_helper completer 15
+
+3) finaliser : vérifie tes annotations et produit evals/dataset.json.
    uv run python -m evals.annotate_helper finaliser
 
 ⚠ Les suggestions ne sont que des suggestions : c'est TON jugement qui fait foi.
@@ -184,6 +189,52 @@ def preparer() -> None:
     print(f"[OK] {len(a_annoter)} issues à annoter dans {FICHIER_A_ANNOTER}")
 
 
+def completer() -> None:
+    """Ajoute N bugs INCOMPLETS à a_annoter.json, sans toucher aux cas existants.
+
+    But : le rappel des informations manquantes n'a de sens que s'il y a assez
+    d'informations attendues. Les bugs complets ou les questions n'en apportent pas.
+    Le tirage est aléatoire (graine fixe) parmi les bugs suggérés dont les règles
+    détectent au moins MIN_MANQUANTES informations absentes.
+    """
+    nb = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+    min_manquantes = 3
+
+    with (config.DOSSIER_RAW / "issues.jsonl").open(encoding="utf-8") as f:
+        issues = [json.loads(l) for l in f]
+    suggestions = {int(k): v for k, v in
+                   json.loads(CACHE_SUGGESTIONS.read_text(encoding="utf-8")).items()}
+    cas = json.loads(FICHIER_A_ANNOTER.read_text(encoding="utf-8"))
+    deja = {c["numero"] for c in cas}
+
+    candidates = [i for i in issues
+                  if i["numero"] not in deja and len(i["corps"]) >= 50
+                  and suggestions.get(i["numero"]) == "bug"
+                  and len(pre_remplir_infos("bug", i)) >= min_manquantes]
+    random.Random(GRAINE).shuffle(candidates)
+    nouvelles = candidates[:nb]
+
+    for issue in nouvelles:
+        cas.append({
+            "numero": issue["numero"], "url": issue["url"],
+            "titre": issue["titre"], "corps": issue["corps"],
+            "suggestion_llm": "bug",
+            # --- À VÉRIFIER / CORRIGER À LA MAIN ---
+            "categorie_attendue": "bug",
+            "informations_manquantes_attendues": pre_remplir_infos("bug", issue),
+            "note": "", "valide": False,
+        })
+    FICHIER_A_ANNOTER.write_text(json.dumps(cas, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[OK] {len(nouvelles)} bugs incomplets ajoutés à la fin de {FICHIER_A_ANNOTER.name} "
+          f"({len(candidates)} candidats) ; total {len(cas)} cas, "
+          f"{sum(c['valide'] for c in cas)} déjà validés (inchangés).")
+    for issue in nouvelles:
+        print(f"  #{issue['numero']:<6} {issue['titre'][:70]}")
+    print("⚠ Les catégories et informations pré-remplies ne sont que des suggestions : "
+          "certaines issues seront en fait des questions. Corrige, mets \"valide\": true, "
+          "puis lance finaliser et build_index.")
+
+
 def finaliser() -> None:
     cas = json.loads(FICHIER_A_ANNOTER.read_text(encoding="utf-8"))
     valides, erreurs = [], []
@@ -195,8 +246,11 @@ def finaliser() -> None:
         inconnues = set(c["informations_manquantes_attendues"]) - INFOS
         if inconnues:
             erreurs.append(f"#{c['numero']} : informations inconnues {sorted(inconnues)}")
-        valides.append({k: c[k] for k in ("numero", "url", "titre", "corps", "categorie_attendue",
-                                          "informations_manquantes_attendues", "note")})
+        cas_valide = {k: c[k] for k in ("numero", "url", "titre", "corps", "categorie_attendue",
+                                        "informations_manquantes_attendues", "note")}
+        # Les NB_CAS_DEV premiers cas validés -> jeu "dev", les suivants -> jeu "test"
+        cas_valide["split"] = "dev" if len(valides) < config.NB_CAS_DEV else "test"
+        valides.append(cas_valide)
     if erreurs:
         sys.exit("Corrige ces erreurs puis relance :\n  " + "\n  ".join(erreurs))
     if not valides:
@@ -215,7 +269,8 @@ def finaliser() -> None:
 
 
 if __name__ == "__main__":
-    commandes = {"preparer": preparer, "finaliser": finaliser}
+    commandes = {"preparer": preparer, "completer": completer, "finaliser": finaliser}
     if len(sys.argv) not in (2, 3) or sys.argv[1] not in commandes:
-        sys.exit("Usage : python -m evals.annotate_helper [preparer [--forcer]|finaliser]")
+        sys.exit("Usage : python -m evals.annotate_helper "
+                 "[preparer [--forcer] | completer [N] | finaliser]")
     commandes[sys.argv[1]]()

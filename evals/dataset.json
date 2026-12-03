@@ -6,7 +6,8 @@
     "corps": "### Bug\n\n`_extract_endpoint_context()` in `fastapi/routing.py` caches per-endpoint context in `_endpoint_context_cache: dict[int, EndpointContext]` keyed by `id(func)`, holding only the `ctx` dict with no reference to `func`.\n\nAfter the endpoint function is garbage-collected, CPython reuses the address for a new function object, and the cache returns the old endpoint's `file`/`line`/`function`. The cache is also never cleared, so it grows unbounded.\n\n### Repro (fastapi 0.141.1, Python 3.14.4, Linux)\n\n```python\nimport gc\nfrom fastapi.routing import _extract_endpoint_context\n\ndef endpoint_alpha():\n    pass\n\nctx_a = _extract_endpoint_context(endpoint_alpha)\nid_a = id(endpoint_alpha)\ndel endpoint_alpha\ngc.collect()\n\nfor i in range(50000):\n    g = {}\n    exec(f'def endpoint_beta_{i}():\\n    pass\\n', g)\n    fn = g[f'endpoint_beta_{i}']\n    if id(fn) == id_a:\n        break\n    del fn, g\n\nstale = _extract_endpoint_context(fn)\nprint(stale.get('function'), '| actual:', fn.__name__)\nassert stale.get('function') == fn.__name__, f\"STALE: {stale} vs {fn.__name__}\"\n```\n\nOutput on my machine:\n\n```\nendpoint_alpha | actual: endpoint_beta_0\nAssertionError: STALE: {...'function': 'endpoint_alpha'...} vs endpoint_beta_0\n```\n\n(The exact `endpoint_beta_N` index varies per run; id reuse triggered on the first try here.)\n\n### Expected / actual\n\n- Expected: context always describes the function passed in.\n- Actual: a recycled `id()` returns another endpoint's `file`/`line`/`function`, so validation-error messages and logs can point at the wrong endpoint.\n\n### Environment\n\n- fastapi 0.141.1 (also present on current `master`, `fastapi/routing.py:275-297`)\n- Python 3.14.4, Linux\n\n### Possible fix direction\n\nValidate the hit against func identity instead of trusting the bare `id()` — e.g. store `(func, ctx)` and compare with `is`, key the cache by the function object itself (or a weak reference), or drop the hand-rolled dict for a bounded cache. Related PR #16387 fixes the shared-mutation half with `.copy()` but leaves this key-recycling half in place.",
     "categorie_attendue": "bug",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Rapport complet : versions, OS, code de repro, attendu/obtenu."
+    "note": "[Claude] Rapport complet : versions, OS, code de repro, attendu/obtenu.",
+    "split": "dev"
   },
   {
     "numero": 12198,
@@ -15,7 +16,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nfrom fastapi import FastAPI, UploadFile, File, Form\r\nfrom typing import List, Optional\r\n\r\napp = FastAPI()\r\n\r\n@app.post(\"/upload/\")\r\nasync def upload_files(\r\n    required_files: List[UploadFile] = File(...), \r\n    optional_files: List[Optional[UploadFile]] = File(None),  \r\n    string_list: List[str] = Form(...) \r\n):\r\n    return \r\n\r\nThis code is an example, but I combined it with Swagger UI and found multiple problems, The following questions are respectively.\r\n1. When the file list is defined as optional, if no optional files are selected in the Swagger UI, the backend code will report an error 422, indicating that the passed parameters cannot be received.\r\n2. form-data type data cannot be passed together with the file type, and the back-end code cannot accept both types of data at the same time.\r\n3. File type cannot be verified in pydantic model, but this does not seem to be a bug.\r\n4. When receiving string types, adding multiple strings in Swagger UI, in the back-end code, using List[str] to receive will treat all strings as a larger string, resulting in only one string in the List. a string.\r\n\r\n\r\n\r\n",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Ambigu bug/question : 422 sur fichiers optionnels et List[str] en Form = comportements connus de Swagger UI/multipart -> erreur d'usage."
+    "note": "[Claude] Ambigu bug/question : 422 sur fichiers optionnels et List[str] en Form = comportements connus de Swagger UI/multipart -> erreur d'usage.",
+    "split": "dev"
   },
   {
     "numero": 11707,
@@ -24,7 +26,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n`app = FastAPI()\r\nbase_dir = os.path.dirname(os.path.abspath(__file__))\r\n\r\n# Full paths for static and templates directories\r\nstatic_dir = os.path.join(base_dir, \"app/static\")\r\ntemplates_dir = os.path.join(base_dir, \"app/templates\")\r\n\r\n# Mount the 'static' directory to serve static files\r\napp.mount(\"/static\", StaticFiles(directory=static_dir), name=\"static\")\r\napp.mount(\"/templates\", StaticFiles(directory=templates_dir), name=\"templates\")\r\n\r\napp.include_router(auths.auth)\r\n\r\nif __name__ == \"__main__\":\r\n    import uvicorn\r\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)`\r\n\r\nApplication is running well through uvicorn or `python main.py` or `fastapi dev` \r\n\r\nbut i am trying to make build of my application through pyinstaller (command is below)\r\n`pyinstaller -F --onefile main.py`\r\n\r\nand when i am commenting the app.mount lines then the build is working fine, only it is giving below error for app.mout\r\n\r\n`PS C:\\Users\\Nitish Kumar\\abc\\cas-apis\\dist> .\\main.exe\r\nDatabase connection is active.\r\nTraceback (most recent call last):\r\n  File \"main.py\", line 84, in <module>\r\n  File \"starlette\\staticfiles.py\", line 59, in __init__\r\nRuntimeError: Directory 'app/static' does not exist\r\n[3076] Failed to execute script 'main' due to unhandled exception!\r\nPS C:\\Users\\Nitish Kumar\\abc\\cas-apis\\dist> .\\main.exe\r\nDatabase connection is active.\r\nTraceback (most recent call last):\r\n  File \"main.py\", line 90, in <module>\r\n  File \"starlette\\staticfiles.py\", line 59, in __init__\r\nRuntimeError: Directory 'C:\\Users\\NITISH~1\\AppData\\Local\\Temp\\_MEI144162\\app/static' does not exist\r\n[9040] Failed to execute script 'main' due to unhandled exception!\r\nPS C:\\Users\\Nitish Kumar\\abc\\cas-apis\\dist>`\r\n\r\ni checked everywhere like fastapi docs, google, chatgpt , still didn't get solution",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Erreur d'usage : PyInstaller n'embarque pas les dossiers static/templates ; pas un défaut de FastAPI."
+    "note": "[Claude] Erreur d'usage : PyInstaller n'embarque pas les dossiers static/templates ; pas un défaut de FastAPI.",
+    "split": "dev"
   },
   {
     "numero": 12901,
@@ -35,7 +38,8 @@
     "informations_manquantes_attendues": [
       "version_python"
     ],
-    "note": "[Claude] Défaut signalé par un mainteneur Pydantic ; version FastAPI donnée via le lien vers le commit. version_python ajoutée par la règle du guide, même si peu utile ici."
+    "note": "[Claude] Défaut signalé par un mainteneur Pydantic ; version FastAPI donnée via le lien vers le commit. version_python ajoutée par la règle du guide, même si peu utile ici.",
+    "split": "dev"
   },
   {
     "numero": 13111,
@@ -48,7 +52,8 @@
       "version_python",
       "code_reproductible"
     ],
-    "note": "[Claude] Traceback fourni, mais ni versions ni code pour reproduire."
+    "note": "[Claude] Traceback fourni, mais ni versions ni code pour reproduire.",
+    "split": "dev"
   },
   {
     "numero": 16240,
@@ -57,7 +62,8 @@
     "corps": "There is a missing return type hint in one of the utility functions. This issue tracks adding it.",
     "categorie_attendue": "feature_request",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Amélioration interne (typage) -> feature_request ; besoin évident."
+    "note": "[Claude] Amélioration interne (typage) -> feature_request ; besoin évident.",
+    "split": "dev"
   },
   {
     "numero": 12963,
@@ -72,7 +78,8 @@
       "code_reproductible",
       "etapes_reproduction"
     ],
-    "note": "[Claude] Signalement très vague de lenteur ; environnement utile car problème de performance. Ambigu bug/question."
+    "note": "[Claude] Signalement très vague de lenteur ; environnement utile car problème de performance. Ambigu bug/question.",
+    "split": "dev"
   },
   {
     "numero": 12765,
@@ -81,7 +88,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nINFO:     Will watch for changes in these directories: ['C:\\\\Users\\\\wangy']\r\nINFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)\r\nINFO:     Started reloader process [20616] using WatchFiles\r\nERROR:    Error loading ASGI app. Could not import module \"main\".\r\n",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Erreur d'usage (uvicorn lancé hors du dossier du module main) ; on peut répondre sans code."
+    "note": "[Claude] Erreur d'usage (uvicorn lancé hors du dossier du module main) ; on peut répondre sans code.",
+    "split": "dev"
   },
   {
     "numero": 11586,
@@ -90,7 +98,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nserver\r\n```\r\nfrom fastapi import FastAPI\r\nimport uvicorn\r\nfrom pydantic import BaseModel\r\n\r\napp = FastAPI()\r\n\r\nclass InputParams(BaseModel):\r\n    name:str\r\n\r\n@app.post(\"/\")\r\nasync def index(params:InputParams):\r\n    return f\"hello {params.name}\"\r\n\r\n\r\nuvicorn.run(app)\r\n```\r\n\r\n\r\n\r\n\r\nclient\r\n```\r\nimport requests\r\nimport json\r\n\r\nhost = \"http://localhost:8000\"\r\nuri = \"/\"\r\nurl = host + uri\r\n\r\n\r\nbody = {\"name\": \"aaa\"}\r\n\r\nresponse = requests.post(url, json=body)\r\nprint(response.status_code)\r\nprint(response.json())\r\n```\r\n\r\n\r\nIt's OK. \r\nserver\r\n```\r\nfrom fastapi import FastAPI, Body\r\nimport uvicorn\r\n\r\napp = FastAPI()\r\n\r\n@app.post(\"/\")\r\nasync def index(name:str=Body(), age:int=Body()):\r\n    return f\"hello {name}, {age}\"\r\n\r\n\r\nuvicorn.run(app)\r\n```\r\n\r\nclient\r\n```\r\nimport requests\r\nimport json\r\n\r\nhost = \"http://localhost:8000\"\r\nuri = \"/\"\r\nurl = host + uri\r\n\r\n\r\nbody = {\"name\": \"aaa\", \"age\":18}\r\n\r\nresponse = requests.post(url, json=body)\r\nprint(response.status_code)\r\nprint(response.json())\r\n```\r\n\r\n\r\nOK again.\r\n\r\n\r\nserver\r\n```\r\nfrom fastapi import FastAPI, Body\r\nimport uvicorn\r\nfrom pydantic import BaseModel\r\n\r\napp = FastAPI()\r\n\r\nclass InputParams(BaseModel):\r\n    name:str\r\n    age:int\r\n\r\n@app.post(\"/\")\r\nasync def index(params:InputParams):\r\n    return f\"hello {params.name, params.age}, \"\r\n\r\n\r\nuvicorn.run(app)\r\n```\r\n\r\n\r\nclient\r\n```\r\nimport requests\r\nimport json\r\n\r\nhost = \"http://localhost:8000\"\r\nuri = \"/\"\r\nurl = host + uri\r\n\r\n\r\nbody = {\"name\": \"aaa\", \"age\":18}\r\n\r\nresponse = requests.post(url, json=body)\r\nprint(response.status_code)\r\nprint(response.json())\r\n```\r\n\r\nok. No problem.\r\n\r\nBut!!!!\r\nserver\r\n```\r\nfrom fastapi import FastAPI, Body\r\nimport uvicorn\r\n\r\napp = FastAPI()\r\n\r\n@app.post(\"/\")\r\nasync def index(name:str=Body()):\r\n    return f\"hello {name}\"\r\n\r\n\r\nuvicorn.run(app)\r\n```\r\n\r\nclient\r\n```\r\nimport requests\r\nimport json\r\n\r\nhost = \"http://localhost:8000\"\r\nuri = \"/\"\r\nurl = host + uri\r\n\r\n\r\nbody = {\"name\": \"aaa\"}\r\n\r\nresponse = requests.post(url, json=body)\r\nprint(response.status_code)\r\nprint(response.json())\r\n```\r\n\r\nIt's failed. why??? very confuse!!!\r\n\r\nHow should I call it, or where can I get knowledge about it. will the next version of fastapi be able to support this call?\r\nhelp me thank you very much!",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Comportement documenté : un seul modèle Pydantic n'est pas « embed » (Body(embed=True))."
+    "note": "[Claude] Comportement documenté : un seul modèle Pydantic n'est pas « embed » (Body(embed=True)).",
+    "split": "dev"
   },
   {
     "numero": 12426,
@@ -101,7 +110,8 @@
     "informations_manquantes_attendues": [
       "message_erreur"
     ],
-    "note": "[Claude] Script docs du dépôt qui plante sous Windows ; erreur seulement en capture d'écran -> message_erreur manquant. Ambigu bug/autre (outillage)."
+    "note": "[Claude] Script docs du dépôt qui plante sous Windows ; erreur seulement en capture d'écran -> message_erreur manquant. Ambigu bug/autre (outillage).",
+    "split": "dev"
   },
   {
     "numero": 12055,
@@ -110,7 +120,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n```\r\nimport uvicorn\r\nfrom fastapi import FastAPI\r\n\r\n\r\napp = FastAPI()\r\n\r\n\r\n@app.get(\"/\")\r\ndef root():\r\n    return {\"_sa\": \"Hello World\", \"status\": \"OK\"}\r\n\r\n\r\nif __name__ == '__main__':\r\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)\r\n```\r\nThe result of the above code is:\r\n```\r\n{\r\n    \"status\": \"OK\"\r\n}\r\n```",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Comportement voulu (jsonable_encoder ignore les clés '_sa' pour SQLAlchemy) ; l'auteur demande pourquoi."
+    "note": "[Claude] Comportement voulu (jsonable_encoder ignore les clés '_sa' pour SQLAlchemy) ; l'auteur demande pourquoi.",
+    "split": "dev"
   },
   {
     "numero": 15855,
@@ -122,7 +133,8 @@
       "version_fastapi",
       "version_python"
     ],
-    "note": "[Claude] Incohérence du schéma OpenAPI, attendu/obtenu et code fournis ; versions absentes."
+    "note": "[Claude] Incohérence du schéma OpenAPI, attendu/obtenu et code fournis ; versions absentes.",
+    "split": "dev"
   },
   {
     "numero": 11646,
@@ -131,7 +143,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nhere is my code.\r\nIf I only Use Request or UploadFile.It's OK. If I both use it. It raise 422.\r\n\r\nserver.py\r\n```\r\nimport uvicorn\r\nfrom fastapi import FastAPI, UploadFile, Request\r\nfrom fastapi_restful import Resource, Api\r\nfrom pydantic import BaseModel\r\n\r\nclass InputParams(BaseModel):\r\n    request_uuid:str\r\n    user_id:str = \"\"\r\n    channelId:str\r\n    SceneId:str\r\n\r\napp = FastAPI()\r\napi = Api(app)\r\n\r\nclass MyResource(Resource):\r\n    async def post(self, request:Request, file: UploadFile):\r\n        return \"success\"\r\n\r\napi.add_resource(MyResource(), \"/uploadfile\")\r\n\r\nif __name__ == \"__main__\":\r\n    uvicorn.run(app)\r\n```\r\n\r\n\r\nclient.py\r\n```\r\nimport requests\r\n\r\nfiles = {\"file\": (\"server.py\", open(\"server.py\", \"rb\"))}\r\nbody = {\r\n    \"request_uuid\": \"test_uuid\",\r\n    \"user_id\": \"test_user\"\r\n}\r\nparams = {\"channelId\":\"test_channel\", \"sceneId\": \"test_scene\"}\r\nheaders = {\"Content-Type\": \"application/json;charset=UTF-8\"}\r\nresponse = requests.post(\"http://127.0.0.1:8000/uploadfile\", headers=headers, json=body, params=params,files=files)\r\nprint(response.status_code)\r\nprint(response.json())\r\n```\r\n\r\nraise 422 Error\r\n\r\nDue to the code specification, I can't write a lot of variables inside `def`\r\nI ask chatgpt-4o。Then\r\nserver.py\r\n```\r\nimport uvicorn\r\nfrom fastapi import FastAPI, UploadFile, Request\r\nfrom fastapi_restful import Resource, Api\r\nfrom pydantic import BaseModel\r\n\r\nclass InputParams(BaseModel):\r\n    request_uuid:str\r\n    user_id:str = \"\"\r\n    channelId:str\r\n    SceneId:str\r\n\r\napp = FastAPI()\r\napi = Api(app)\r\n\r\nclass MyResource(Resource):\r\n    async def post(self, request:Request):\r\n        form = await request.form()\r\n        file = form.get(\"file\")\r\n        print(type(file))\r\n        # print(file.filename)\r\n        return \"success\"\r\n\r\napi.add_resource(MyResource(), \"/uploadfile\")\r\n\r\nif __name__ == \"__main__\":\r\n    uvicorn.run(app)\r\n```\r\n\r\n\r\nclient.py no change.\r\nand 200 success\r\n\r\nBut!!!\r\nfile is 'NoneType'\r\nwhy？\r\n\r\n\r\n\r\nAnd how I fix it? \r\nthank you!!!",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Erreur d'usage : impossible d'envoyer json= et files= dans la même requête."
+    "note": "[Claude] Erreur d'usage : impossible d'envoyer json= et files= dans la même requête.",
+    "split": "dev"
   },
   {
     "numero": 11134,
@@ -140,7 +153,8 @@
     "corps": "### Discussed in https://github.com/tiangolo/fastapi/discussions/11101\r\n\r\n<div type='discussions-op-text'>\r\n\r\n<sup>Originally posted by **WarpedPixel** February  6, 2024</sup>\r\n### First Check\r\n\r\n- [X] I added a very descriptive title here.\r\n- [X] I used the GitHub search to find a similar question and didn't find it.\r\n- [X] I searched the FastAPI documentation, with the integrated search.\r\n- [X] I already searched in Google \"How to X in FastAPI\" and didn't find any information.\r\n- [X] I already read and followed all the tutorial in the docs and didn't find an answer.\r\n- [X] I already checked if it is not related to FastAPI but to [Pydantic](https://github.com/pydantic/pydantic).\r\n- [X] I already checked if it is not related to FastAPI but to [Swagger UI](https://github.com/swagger-api/swagger-ui).\r\n- [X] I already checked if it is not related to FastAPI but to [ReDoc](https://github.com/Redocly/redoc).\r\n\r\n### Commit to Help\r\n\r\n- [X] I commit to help with one of those options 👆\r\n\r\n### Example Code\r\n\r\n```python\r\n# fail.py\r\n# uvicorn fail:app --reload\r\n\r\nfrom fastapi import FastAPI\r\nfrom pydantic import RootModel\r\n\r\nSimpleID = RootModel[str]\r\n\r\napp = FastAPI()\r\n\r\n@app.get(\"/test1\")\r\nasync def t1(param1: SimpleID):     # BUG: expected to be query param, but it is body\r\n    return {\"message\": f\"Hello {param1}\"}\r\n\r\n# @app.get(\"/test2\")\r\n# async def t2(param1: Annotated[SimpleID, Query()]): # this workaround does NOT work\r\n#     return {\"message\": f\"Hello {param1}\"}\r\n\r\n@app.get(\"/test3\")\r\nasync def t3(param1: SimpleID, param2: str):  # param2 is query param as expected, param1 is NOT\r\n    return {\"message\": f\"Hello {param1} {param2}\"}\r\n```\r\n\r\n\r\n### Description\r\n\r\nSimple types should be usable as query params. Pydantic provides `RootModel` (instead of `BaseModel`) precisely to implement types with rich validation based on native types like `list` or `str` (instead of the more typical object/dict). Types built with `RootModel` do not seem to work as query params, *even if it is functionally equivalent* to a simple type like `str`.\r\nFurthermore, we cannot force them to work as query params with `Query()` annotations either.\r\n**NOTE:** the example is overly simplified, my RootModel-derived types do much more in terms of validation.\r\n\r\n### Operating System\r\n\r\nmacOS\r\n\r\n### Operating System Details\r\n\r\n_No response_\r\n\r\n### FastAPI Version\r\n\r\n0.108.0\r\n\r\n### Pydantic Version\r\n\r\n2.5.3\r\n\r\n### Python Version\r\n\r\nPython 3.11.4\r\n\r\n### Additional Context\r\n\r\nI am not sure this is possible, but I would like for FastAPI to understand RootModel derived types, if the root type is one of the types that can be used as query param, then it should work as such.\r\nThe workaround in my case is to use `str` parameters in my FastAPI calls then manually convert to the rich Pydantic type that does validation. Which kind of defeats the purpose of FastAPI rich type annotations.</div>",
     "categorie_attendue": "bug",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Discussion convertie en issue par un mainteneur -> bug ; versions, OS, code et attendu fournis."
+    "note": "[Claude] Discussion convertie en issue par un mainteneur -> bug ; versions, OS, code et attendu fournis.",
+    "split": "dev"
   },
   {
     "numero": 11211,
@@ -149,7 +163,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nHere is a middleware I defined:\r\nclass AccessControlMiddleware(BaseHTTPMiddleware):  \r\n    async def dispatch(self, request: Request, call_next: Callable[..., Awaitable[Response]]) -> Response:  \r\n        if request.url.path == '/api/forbidden':\r\n            return Response(status_code=status.HTTP_403_FORBIDDEN, content=\"Forbidden\")\r\n        response = await call_next(request)\r\n        return response\r\n\r\nWhen I access an interface that does not exist, axios can know the 404 status code from the response, but when I access /api/forbidden, I cannot know the status code.\r\n\r\naxios.get('http://127.0.0.1:8000/api/notfound').then(res => {\r\n  console.log(res);\r\n}).catch(err => {\r\n  console.log(err.response); // axios error contains 404\r\n});\r\n\r\naxios.get('http://127.0.0.1:8000/api/forbidden').then(res => {\r\n  console.log(res);\r\n}).catch(err => {\r\n  console.log(err.response); // undefined\r\n})",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Erreur d'usage probable (CORS / ordre des middlewares) ; code fourni."
+    "note": "[Claude] Erreur d'usage probable (CORS / ordre des middlewares) ; code fourni.",
+    "split": "dev"
   },
   {
     "numero": 10997,
@@ -158,7 +173,8 @@
     "corps": "### Discussed in https://github.com/tiangolo/fastapi/discussions/9305\r\n\r\n<div type='discussions-op-text'>\r\n\r\n<sup>Originally posted by **harpaj** March 23, 2023</sup>\r\n### First Check\r\n\r\n- [X] I added a very descriptive title here.\r\n- [X] I used the GitHub search to find a similar question and didn't find it.\r\n- [X] I searched the FastAPI documentation, with the integrated search.\r\n- [X] I already searched in Google \"How to X in FastAPI\" and didn't find any information.\r\n- [X] I already read and followed all the tutorial in the docs and didn't find an answer.\r\n- [X] I already checked if it is not related to FastAPI but to [Pydantic](https://github.com/pydantic/pydantic).\r\n- [X] I already checked if it is not related to FastAPI but to [Swagger UI](https://github.com/swagger-api/swagger-ui).\r\n- [X] I already checked if it is not related to FastAPI but to [ReDoc](https://github.com/Redocly/redoc).\r\n\r\n### Commit to Help\r\n\r\n- [X] I commit to help with one of those options 👆\r\n\r\n### Example Code\r\n\r\n```python\r\nfrom typing import Annotated\r\n\r\nfrom fastapi import FastAPI, Form\r\nfrom pydantic import Json, BaseModel\r\n\r\napp = FastAPI()\r\n\r\n\r\nclass JsonListModel(BaseModel):\r\n    json_list: Json[list[str]]\r\n\r\n\r\n@app.post(\"/working\")\r\nasync def working(json_list: Annotated[str, Form()]) -> list[str]:\r\n    model = JsonListModel(json_list=json_list)\r\n    return model.json_list\r\n\r\n\r\n@app.post(\"/broken\")\r\nasync def broken(json_list: Annotated[Json[list[str]], Form()] ) -> list[str]:\r\n    return json_list\r\n```\r\n\r\n\r\n### Description\r\n\r\nIn the example code above, I would expect `working` and `broken` to be approximately equivalent.\r\nHowever, while `working` returns the parsed json_list as expected, `broken` fails with \r\n\r\n```json\r\n{\"detail\":[{\"loc\":[\"body\",\"json_list\"],\"msg\":\"JSON object must be str, bytes or bytearray\",\"type\":\"type_error.json\"}]}\r\n```\r\n\r\n### Operating System\r\n\r\nLinux\r\n\r\n### Operating System Details\r\n\r\n_No response_\r\n\r\n### FastAPI Version\r\n\r\n0.95.0\r\n\r\n### Python Version\r\n\r\nPython 3.10.8\r\n\r\n### Additional Context\r\n\r\nsample request that fails with `broken` and works with `working`:\r\n```python\r\n\r\nimport requests\r\nimport json\r\n\r\nheaders = {\"Content-Type\": \"application/x-www-form-urlencoded\"}\r\nresponse = requests.post(\r\n    \"http://0.0.0.0:8000/broken\",\r\n    data={\"json_list\": json.dumps([\"abc\", \"def\"])},\r\n    headers=headers,\r\n)\r\n```</div>",
     "categorie_attendue": "bug",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Discussion convertie en issue par un mainteneur -> bug ; rapport complet."
+    "note": "[Claude] Discussion convertie en issue par un mainteneur -> bug ; rapport complet.",
+    "split": "dev"
   },
   {
     "numero": 11873,
@@ -167,7 +183,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nfastapi nonsupport python 3.12 ? ",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Question d'une ligne ; la réponse (oui, Python 3.12 est supporté) ne demande pas de code."
+    "note": "[Claude] Question d'une ligne ; la réponse (oui, Python 3.12 est supporté) ne demande pas de code.",
+    "split": "dev"
   },
   {
     "numero": 10978,
@@ -176,7 +193,8 @@
     "corps": "### Discussed in https://github.com/tiangolo/fastapi/discussions/10948\r\n\r\nThis is related to a change in Starlette and Uvicorn, making them more formally follow the ASGI spec, Starlette already does since version 0.35.0 (recently), Uvicorn needs an equivalent change, in process on: https://github.com/encode/uvicorn/pull/2213\r\n\r\nMore details in the Starlette PR: https://github.com/encode/starlette/pull/2400\r\n\r\n<div type='discussions-op-text'>\r\n\r\n<sup>Originally posted by **neugeeug** January 12, 2024</sup>\r\n### First Check\r\n\r\n- [X] I added a very descriptive title here.\r\n- [X] I used the GitHub search to find a similar question and didn't find it.\r\n- [X] I searched the FastAPI documentation, with the integrated search.\r\n- [X] I already searched in Google \"How to X in FastAPI\" and didn't find any information.\r\n- [X] I already read and followed all the tutorial in the docs and didn't find an answer.\r\n- [X] I already checked if it is not related to FastAPI but to [Pydantic](https://github.com/pydantic/pydantic).\r\n- [X] I already checked if it is not related to FastAPI but to [Swagger UI](https://github.com/swagger-api/swagger-ui).\r\n- [X] I already checked if it is not related to FastAPI but to [ReDoc](https://github.com/Redocly/redoc).\r\n\r\n### Commit to Help\r\n\r\n- [X] I commit to help with one of those options 👆\r\n\r\n### Example Code\r\n\r\n```python\r\nuvicorn rest.main:server --host 0.0.0.0 --port 8080 --reload --root-path /proxy\r\n\r\nserver = FastAPI()\r\n\r\n# separate spec at /v1/docs\r\nserver.mount(\"/v1\", app_v1)\r\n# separate spec at /v2/docs\r\nserver.mount(\"/v2\", app_v2)\r\n\r\n#where app_v1, app_v2 is like below\r\napp_v1 = FastAPI(openapi_tags=tags_metadata, title=\"Pet store\")\r\n```\r\n\r\n\r\n### Description\r\n\r\nWhen I run the uvicorn with the `--root-path` option for the above setup, the server is expecting that I include the defined root path in every request e.g:\r\n http://localhost:8080/v2/docs is not working (404)\r\n http://localhost:8080/proxy/v2/docs is working\r\n\r\nIN version 0.108.0 It works as described here https://fastapi.tiangolo.com/advanced/behind-a-proxy/\r\n\r\n### Operating System\r\n\r\nLinux\r\n\r\n### Operating System Details\r\n\r\n_No response_\r\n\r\n### FastAPI Version\r\n\r\n0.109.0\r\n\r\n### Pydantic Version\r\n\r\n2.5.3\r\n\r\n### Python Version\r\n\r\n3.11.5\r\n\r\n### Additional Context\r\n\r\n_No response_</div>",
     "categorie_attendue": "bug",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Régression 0.108 -> 0.109 (root_path), convertie par un mainteneur ; rapport complet."
+    "note": "[Claude] Régression 0.108 -> 0.109 (root_path), convertie par un mainteneur ; rapport complet.",
+    "split": "dev"
   },
   {
     "numero": 12382,
@@ -185,7 +203,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nEverything demo, o smal sample is oriented to json, not web templates,\r\n\r\ncould u include samples with html samples, about login jwt many concurrent users.\r\n\r\npls ",
     "categorie_attendue": "documentation",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Demande d'exemples dans la doc (HTML + auth JWT) -> documentation."
+    "note": "[Claude] Demande d'exemples dans la doc (HTML + auth JWT) -> documentation.",
+    "split": "dev"
   },
   {
     "numero": 15713,
@@ -194,7 +213,8 @@
     "corps": "## Problem Statement\nFastAPI lacks built-in caching. Redis integration requires manual setup. Cache invalidation is complex. No standard way to cache responses based on dependencies. Teams implement custom caching repeatedly.\n\n**Business Impact:** Improves endpoint response times by 70-90%, reduces database load by 50%, enables serving 100x more requests, reduces infrastructure costs.\n\n## Root Cause Analysis\nCaching is external concern. No framework integration. Cache invalidation strategies are undefined.\n\n## Solution Overview\n- Implement caching decorator\n- Add smart cache invalidation\n- Build dependency tracking\n- Support multiple backends (Redis, Memcached, in-memory)\n- Create monitoring\n\n**Implementation Steps:**\n1. Design cache decorator API\n2. Implement cache key generation\n3. Build dependency tracking system\n4. Add backend adapters\n5. Create examples\n\n## Type of Change\nEnhancement, Performance, Scalability\n\n## Testing Done\n- Test 40+ caching scenarios\n- Verify cache accuracy\n- Performance testing (< 1ms cache hits)\n- Test invalidation correctness\n- Benchmark with 10000+ requests\n\n## Related Issues & Standards\nHTTP caching standards, cache patterns\n\n## Suggested Labels\nenhancement, caching, performance, scalability, GSSoC26",
     "categorie_attendue": "feature_request",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Demande de cache intégré, besoin longuement expliqué (style GSSoC)."
+    "note": "[Claude] Demande de cache intégré, besoin longuement expliqué (style GSSoC).",
+    "split": "dev"
   },
   {
     "numero": 15538,
@@ -203,7 +223,8 @@
     "corps": "### Describe the bug\n\nThe new `jsonable_encoder()` coverage for `pydantic_extra_types.color.Color` can be skipped in the default test environment, so the modern color-type branch added in `fastapi/encoders.py` may not be exercised by normal test runs.\n\nOn current `master` (`ecace74`), this command passes one color case and skips the `pydantic_extra_types.color` case because `pydantic_extra_types` is not installed in the default test environment:\n\n```console\n$ uv run pytest tests/test_jsonable_encoder.py::test_encode_color -q -rs\n.s                                                                       [100%]\n=========================== short test summary info ===========================\nSKIPPED [1] tests\\test_jsonable_encoder.py:328: pydantic_extra_types.color not available\n1 passed, 1 skipped in 0.44s\n```\n\n### To Reproduce\n\n1. Check out current `master`.\n2. Run:\n\n```console\nuv run pytest tests/test_jsonable_encoder.py::test_encode_color -q -rs\n```\n\n### Expected behavior\n\nThe newly added `pydantic_extra_types.color.Color` encoder path should be covered in at least one required CI/test environment, or the optional-extra coverage should live in an explicit extra-specific test job.\n\n### Suggested solution\n\nOne of these would make the coverage explicit:\n\n- Add `pydantic-extra-types >=2.0.0` to the `tests` dependency group, or\n- Add an extra-specific CI/test job that installs `fastapi[standard]` or `fastapi[all]` and requires the `pydantic_extra_types.color` branch to run.\n\n### Environment\n\n- FastAPI commit: `ecace74`\n- Python via `uv run`: CPython 3.11.15 on Windows\n- Test command: `uv run pytest tests/test_jsonable_encoder.py::test_encode_color -q -rs`\n\n### Additional context\n\nThis is a low-severity coverage issue, not a runtime import failure. The runtime code intentionally treats `pydantic_extra_types` as optional.",
     "categorie_attendue": "feature_request",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Amélioration interne (couverture de tests) -> feature_request, même si le modèle « bug » est utilisé."
+    "note": "[Claude] Amélioration interne (couverture de tests) -> feature_request, même si le modèle « bug » est utilisé.",
+    "split": "dev"
   },
   {
     "numero": 11700,
@@ -212,7 +233,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nI just read #626, and it seems like handling ping was discussed and resolved, but nothing was mentioned around sending a ping out to a client.  I believe that would test the connection and allow a WebsocketDiscconnect exception to be thrown allowing the connection to be cleaned up.  It seems though that the websocket I'm referencing doesn't expose a `.conn` attribute so I don't understand how to send a ping.  Could someone provide a more explicit explanation around invoking websocket [ping](https://datatracker.ietf.org/doc/html/rfc6455#section-5.5.2) from the server to validate connections?",
     "categorie_attendue": "question",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Ambigu feature_request/question : titre « Support for… » mais l'auteur demande comment envoyer un ping."
+    "note": "[Claude] Ambigu feature_request/question : titre « Support for… » mais l'auteur demande comment envoyer un ping.",
+    "split": "dev"
   },
   {
     "numero": 13150,
@@ -221,7 +243,8 @@
     "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n## Summary\r\n\r\nSimplify tests for variants, from multiple test files (one test file per variant) to a single test file with parameters to test each variant.\r\n\r\n## Background\r\n\r\nCurrently, we have multiple source example variants for different Python versions:\r\n\r\n* Python 3.8\r\n* Python 3.9\r\n* Python 3.10\r\n\r\nAnd we have versions using `Annotated` and without using it.\r\n\r\nCombining that, for each source app, we end up with different variants.\r\n\r\nFor example, for `docs_src/query_params_str_validations/tutorial010.py`, for this same `tutorial010`, we have these variants:\r\n\r\n\r\n* `docs_src/query_params_str_validations/tutorial010_an_py39.py`\r\n    * Using `Annotated`, Python 3.9.\r\n* `docs_src/query_params_str_validations/tutorial010_an_py310.py`\r\n    * Using `Annotated`, Python 3.10.\r\n* `docs_src/query_params_str_validations/tutorial010_an.py`\r\n    * Using `Annotated`, Python 3.8 (as 3.8 is the oldest, this one doesn't have a part in the name like `py38`).\r\n* `docs_src/query_params_str_validations/tutorial010_py310.py`\r\n    * Python 3.10, not using `Annotated` (as not using `Annotated` is the oldest form, it just doesn't have the `an` part in the file name.\r\n* `docs_src/query_params_str_validations/tutorial010.py`\r\n    * Not using `Annotated`, Python 3.8.\r\n\r\n\r\nEach of these files represent the same FastAPI app, but with the improved syntax for Python 3.9, or 3.10, or using `Annotated`, but in the end, the same app.\r\n\r\nWe want to keep these files like this because they have the different ways to create an app, the different supported syntaxes, including backward-compatible ones. They are shown in the docs and tested on CI.\r\n\r\nThen, we have tests for that... currently, we just have a test file per variant file, so, we have:\r\n\r\n* `tests/test_tutorial/test_query_params_str_validations/test_tutorial010_an_py39.py`\r\n* `tests/test_tutorial/test_query_params_str_validations/test_tutorial010_an_py310.py`\r\n* `tests/test_tutorial/test_query_params_str_validations/test_tutorial010_an.py`\r\n* `tests/test_tutorial/test_query_params_str_validations/test_tutorial010_py310.py`\r\n* `tests/test_tutorial/test_query_params_str_validations/test_tutorial010.py`\r\n\r\nBut then, each of the files is almost exactly the same code, only with Pytest \"markers\" to define that something should only be run on Python 3.10, etc. but apart from that, they have the same code.\r\n\r\n## The Task\r\n\r\nThe task is to replace the multiple **test** files for each variant with a single file that uses Pytest parameters to import each specific app, and that uses Pytest markers for the files that require a specific version of Python.\r\n\r\nAn example of the result for one of these test variants is here: https://github.com/fastapi/fastapi/pull/13149\r\n\r\nNot all tutorial tests have multiple variants, but there are a few that do. This can be done in one PR per tutorial (with the single test for all its variants).\r\n\r\n## Instructions\r\n\r\nThese are not strict but they worked for me to simplify the process.\r\n\r\n* Take one of the tests that requires a Python version, say Python 3.10, e.g. `docs_src/query_params_str_validations/tutorial010_an_py310.py`, copy it to a new file with a different name (only temporarily), e.g. with an extra `x` at the end: `docs_src/query_params_str_validations/tutorial010x.py`\r\n* Copy the changes visible from the file in https://github.com/fastapi/fastapi/pull/13149/files, mainly:\r\n    * The `params=` part\r\n    * The `request: pytest.FixtureRequest` param\r\n    * The mod = importlib.import_module(` part\r\n    * The client = `TestClient(mod.app)` with the new `mod.app`\r\n\r\nFor that tutorial, e.g. tutorial010, there are a few variants, in this case, 5. There should be one param for each of those 5 files.\r\n\r\nThe ones with a name with a variant part for Python 3.10 (`py310`) should have `marks=needs_py310`, and the ones for Python 3.9 (`py39`) should have `marks=needs_py39`.\r\n\r\nOnce that is done and the tests in that file are passing, remove the other files, and rename that test to remove the extra `x` at the end.",
     "categorie_attendue": "feature_request",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Refactorisation interne des tests -> feature_request ; besoin expliqué."
+    "note": "[Claude] Refactorisation interne des tests -> feature_request ; besoin expliqué.",
+    "split": "dev"
   },
   {
     "numero": 14787,
@@ -230,7 +253,8 @@
     "corps": "### Description\n\nFastAPI currently supports translations in 13 languages (de, en, es, fr, ja, ko, pt, ru, tr, uk, zh, zh-hant), but Arabic (العربية) is not yet available.\n\nArabic is spoken by over 400 million people and is widely used in the growing tech communities across the Middle East and North Africa (MENA region). Many Arabic-speaking developers use FastAPI in production, and having documentation in Arabic would significantly lower the barrier to entry.\n\n### What I'd like to contribute\n\nI'd like to start an Arabic translation following the [Contributing to translations](https://fastapi.tiangolo.com/contributing/#translations) guide. I would begin with:\n\n1. `docs/ar/docs/index.md` (landing page)\n2. `docs/ar/docs/tutorial/first-steps.md` (getting started)\n3. `docs/ar/docs/tutorial/path-params.md` (path parameters)\n\n### Notes\n\n- Arabic is an RTL (right-to-left) language, which may require some CSS/layout considerations in the MkDocs theme\n- I'm a native Arabic speaker and active FastAPI user (using it in a healthcare RAG application)\n- Happy to coordinate with other Arabic-speaking contributors\n\nWould love to get approval before starting work on this. Thanks! 🚀",
     "categorie_attendue": "autre",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Traduction -> autre (règle du guide)."
+    "note": "[Claude] Traduction -> autre (règle du guide).",
+    "split": "dev"
   },
   {
     "numero": 14680,
@@ -239,7 +263,8 @@
     "corps": "[`StreamingResponse` docs](https://fastapi.tiangolo.com/advanced/custom-response/?h=responses#streamingresponse) state:\n\n> Takes an async generator or a normal generator/iterator\n\nHowever based on https://github.com/Kludex/starlette/discussions/1776#discussioncomment-3207518 `async` generetors need something `await`ed to work:\n\n```py\nimport asyncio\nfrom time import sleep\nfrom fastapi import FastAPI\nfrom fastapi.responses import StreamingResponse\n\napp = FastAPI()\n\nasync def fake_video_streamer():\n    for i in range(10):\n        sleep(0.1)\n        yield b\"some fake video bytes\"\n        # await asyncio.sleep(0)  # <-- uncomment to fix example\n\n@app.get(\"/\")\nasync def main():\n    \"\"\"\n    this is as per\n    https://fastapi.tiangolo.com/advanced/custom-response/?h=responses#streamingresponse\n    but does not to work (blocks for 1 sec, then returns all chunks at once):\n      curl -sNo- localhost:8000\n      wget -qO- localhost:8000\n    \"\"\"\n    return StreamingResponse(fake_video_streamer())\n```\n\n- `uvicorn==0.40.0`\n- `fastapi==0.128.0`",
     "categorie_attendue": "documentation",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Exemple de la doc StreamingResponse incorrect ; versions données."
+    "note": "[Claude] Exemple de la doc StreamingResponse incorrect ; versions données.",
+    "split": "dev"
   },
   {
     "numero": 16160,
@@ -248,7 +273,8 @@
     "corps": "Document a complete WebSocket authentication pattern using FastAPI dependencies for token validation.",
     "categorie_attendue": "documentation",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Demande d'exemple dans la doc (auth WebSocket)."
+    "note": "[Claude] Demande d'exemple dans la doc (auth WebSocket).",
+    "split": "dev"
   },
   {
     "numero": 14225,
@@ -257,7 +283,8 @@
     "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n## Description\nFixed a minor typo in the tutorial documentation to improve clarity and readability.\n\n## Changes\n- Fixed typo: \"recieve\" → \"receive\" in `docs/en/docs/tutorial/body.md`\n- Line 45: Updated documentation for better accuracy\n\n## Checklist\n- [x] Typo verified against proper spelling\n- [x] No code changes, documentation only\n- [x] Follows existing documentation style\n\nThis small fix helps new users better understand the tutorial.",
     "categorie_attendue": "documentation",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Correction de faute de frappe dans la doc."
+    "note": "[Claude] Correction de faute de frappe dans la doc.",
+    "split": "dev"
   },
   {
     "numero": 12554,
@@ -266,7 +293,8 @@
     "corps": "### Privileged issue\r\n\r\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\r\n\r\n### Issue Content\r\n\r\nThis is a good first contribution. :nerd_face: \r\n\r\nThe code examples shown in the docs are actual Python files. They are even tested in CI, that's why you can always copy paste an example and it will always work, the example is tested.\r\n\r\nThe way those examples are included in the docs used a specific format. But now there's a new format available that is much simpler and easier to use than the previous one, in particular in complex cases, for example when there are examples in multiple versions of Python.\r\n\r\nBut not all the docs have the new format yet. The docs should use the new format to include examples. That is the task. :nerd_face: \r\n\r\n**It should be done as one PR per page updated.**\r\n\r\n## Simple Example\r\n\r\nBefore, the format was like:\r\n\r\n````markdown\r\n```Python hl_lines=\"3\"\r\n{!../../docs_src/first_steps/tutorial001.py!}\r\n```\r\n````\r\n\r\nNow the new format looks like:\r\n\r\n````markdown\r\n{* ../../docs_src/first_steps/tutorial001.py hl[3] *}\r\n````\r\n\r\n* Instead of `{!` and `!}` it uses `{*` and `*}`\r\n* It no longer has a line above with:\r\n\r\n````markdown\r\n```Python\r\n````\r\n\r\n* And it no longer has a line below with:\r\n\r\n````markdown\r\n```\r\n````\r\n\r\n* The highlight is no longer a line with e.g. `hl_lines=\"3\"` (to highlight line 3), but instead in the same line there's a `hl[3]`.\r\n\r\nAn example PR: https://github.com/fastapi/fastapi/pull/12552\r\n\r\n## Multiple Python Versions\r\n\r\nThere are some cases where there are variants of the same example for multiple versions of Python, or for using `Annotated` or not.\r\n\r\nIn those cases, the current include examples have syntax for tabs, and notes saying `Annotated` should be preferred. For example:\r\n\r\n````markdown\r\n//// tab | Python 3.9+\r\n\r\n```Python hl_lines=\"4  8  12\"\r\n{!> ../../docs_src/security/tutorial006_an_py39.py!}\r\n```\r\n\r\n////\r\n\r\n//// tab | Python 3.8+\r\n\r\n```Python hl_lines=\"2  7  11\"\r\n{!> ../../docs_src/security/tutorial006_an.py!}\r\n```\r\n\r\n////\r\n\r\n//// tab | Python 3.8+ non-Annotated\r\n\r\n/// tip\r\n\r\nPrefer to use the `Annotated` version if possible.\r\n\r\n///\r\n\r\n```Python hl_lines=\"2  6  10\"\r\n{!> ../../docs_src/security/tutorial006.py!}\r\n```\r\n\r\n////\r\n````\r\n\r\nIn these cases, it should be updated to only include the first one (the others will be included automatically :sunglasses: ):\r\n\r\n````markdown\r\n{* ../../docs_src/security/tutorial006_an_py39.py hl[4,8,12] *}\r\n````\r\n\r\n* The syntax for tabs is also removed, all the other variants are included automatically.\r\n* The highlight lines are included for that same first file, the fragment with `hl_lines=\"4  8  12\"` is replaced with `hl[4,8,12]`\r\n\r\nAn example PR: https://github.com/fastapi/fastapi/pull/12553\r\n\r\n## Highlight Lines\r\n\r\n### Simple Lines\r\n\r\nWhen there's a fragment like:\r\n\r\n````markdown\r\nhl_lines=\"4  8  12\"\r\n````\r\n\r\nThat means it is highlighting the lines 4, 8, and 12.\r\n\r\nThe new syntax is on the same include line:\r\n\r\n````markdown\r\nhl[4,8,12]\r\n````\r\n\r\n* It separates individual lines by commas.\r\n* It uses `hl`, with square brackets around.\r\n\r\n### Line Ranges\r\n\r\nWhen there are line ranges, like:\r\n\r\n````markdown\r\nhl_lines=\"4-6\"\r\n````\r\n\r\nThat means it is highlighting lines from 4 to 6 (so, 4, 5, and 6).\r\n\r\nThe new syntax uses `:` instead of `-` for the ranges:\r\n\r\n````markdown\r\nhl[4:6]\r\n````\r\n\r\n### Multiple Highlights\r\n\r\nThere are some highlights that include individual lines and also line ranges, for example the old syntax was:\r\n\r\n````markdown\r\nhl_lines=\"2  4-6  8-11  13\"\r\n````\r\n\r\nThat means it is highlighting:\r\n\r\n* Line 2\r\n* Lines from 4 to 6 (so, 4, 5, and 6)\r\n* Lines from 8 to 11 (so, 8, 9, 10, and 11)\r\n* Line 13\r\n\r\nThe new syntax separates by commas instead of spaces:\r\n\r\n````markdown\r\nhl[2,4:6,8:11,13]\r\n````\r\n\r\n## Include Specific Lines\r\n\r\nIn some cases, there are specific lines included instead of the entire file.\r\n\r\nFor example, the old syntax was:\r\n\r\n````markdown\r\n```Python hl_lines=\"7\"\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001_py310.py[ln:1-7]!}\r\n\r\n# Code below omitted 👇\r\n```\r\n````\r\n\r\nIn this example, the lines included are from line 1 to line 7 (lines 1, 2, 3, 4, 5, 6, 7). In the old syntax, it's defined with the fragment:\r\n\r\n````markdown\r\n[ln:1-7]\r\n````\r\n\r\nIn the new syntax, the included code from above would be:\r\n\r\n````markdown\r\n{* ../../docs_src/separate_openapi_schemas/tutorial001_py310.py ln[1:7] hl[7] *}\r\n````\r\n\r\n* The lines to include that were defined with the fragment `[ln:1-7]`, are now defined with `ln[1:7]`\r\n\r\nThe new syntax `ln` as in `ln[1:7]` also supports multiple lines and ranges to include.\r\n\r\n### Comments Between Line Ranges\r\n\r\nIn the old syntax, when there are ranges of code included, there are comments like:\r\n\r\n````markdown\r\n# Code below omitted 👇\r\n````\r\n\r\nThe new syntax generates those comments automatically based on the line ranges.\r\n\r\n### Real Example\r\n\r\nA more real example of the include with the old syntax looked like this:\r\n\r\n````markdown\r\n//// tab | Python 3.10+\r\n\r\n```Python hl_lines=\"7\"\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001_py310.py[ln:1-7]!}\r\n\r\n# Code below omitted 👇\r\n```\r\n\r\n<details>\r\n<summary>👀 Full file preview</summary>\r\n\r\n```Python\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001_py310.py!}\r\n```\r\n\r\n</details>\r\n\r\n////\r\n\r\n//// tab | Python 3.9+\r\n\r\n```Python hl_lines=\"9\"\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001_py39.py[ln:1-9]!}\r\n\r\n# Code below omitted 👇\r\n```\r\n\r\n<details>\r\n<summary>👀 Full file preview</summary>\r\n\r\n```Python\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001_py39.py!}\r\n```\r\n\r\n</details>\r\n\r\n////\r\n\r\n//// tab | Python 3.8+\r\n\r\n```Python hl_lines=\"9\"\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001.py[ln:1-9]!}\r\n\r\n# Code below omitted 👇\r\n```\r\n\r\n<details>\r\n<summary>👀 Full file preview</summary>\r\n\r\n```Python\r\n{!> ../../docs_src/separate_openapi_schemas/tutorial001.py!}\r\n```\r\n\r\n</details>\r\n\r\n////\r\n````\r\n\r\nIn the new syntax, that is replaced with this:\r\n\r\n````markdown\r\n{* ../../docs_src/separate_openapi_schemas/tutorial001_py310.py ln[1:7] hl[7] *}\r\n````\r\n\r\n* The only file that needs to be included and defined is the first one, and the lines to include and highlight are also needed for the first file.\r\n* All the other file includes, full file preview, comments, etc. are generated automatically.\r\n\r\n---\r\n\r\nAn example PR: https://github.com/fastapi/fastapi/pull/12555\r\n\r\n## Help\r\n\r\nDo you want to help? Please do!\r\n\r\nRemember **it should be done as one PR per page updated.**\r\n\r\nIf you see a page that doesn't fit these cases, leave it as is, I'll take care of it later.\r\n\r\nBefore submitting a PR, check if there's another one already handling that file.\r\n\r\nPlease name the PR including the file path, for example:\r\n\r\n````markdown\r\n📝 Update includes for `docs/tutorial/create-db-and-table.md`\r\n````",
     "categorie_attendue": "documentation",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Tâche de migration de la syntaxe d'inclusion des exemples dans la doc."
+    "note": "[Claude] Tâche de migration de la syntaxe d'inclusion des exemples dans la doc.",
+    "split": "dev"
   },
   {
     "numero": 15324,
@@ -275,7 +303,8 @@
     "corps": "I have built a AI Agentic Security Analyst that analyses repos with security vulnerabilities... so this was one of it's remediation. Kindly merge it\r\n\r\nYou can view the repository here👇\r\n\r\nRepository Link: https://github.com/Sumedh-6504/sentinel_zero.git\r\n\r\n_Originally posted by @Sumedh-6504 in https://github.com/fastapi/fastapi/issues/15323#issuecomment-4230983767_\r\n            ",
     "categorie_attendue": "autre",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Spam / auto-promotion d'un outil d'IA."
+    "note": "[Claude] Spam / auto-promotion d'un outil d'IA.",
+    "split": "dev"
   },
   {
     "numero": 14199,
@@ -284,6 +313,175 @@
     "corps": "Se que ha pasado mucho tiempo, soy ingeniero y Senior en Desarrollo de Software, creo que  hay demasiado factores para que un código sea más rápido, o se note lento:\r\na) El hadware.\r\nb) La internet.\r\nc) Puede haber un virus.\r\nd) La memoria esta muy ocupada,\r\ne) etc. etc.\r\n\r\nFastApi, es simplemente una arquitectura, y de paso creo desconoce que en  Python puede emplearse como una consola de servicio, mediante la libreria de PyCharm, que es algo totalmente distinto API Rest. por que es una arquitectura que debes diseñar con mucho criterio. Esto le permitiría tener administración correcta de los recursos eliminar cualquier tasa latencia, si es lo que están evaluando. \r\nDe todas maneras no existe un mejor lenguaje de programación, para arquitecturas complejas de datos si no el mismo DBC, mediante procedimiento almacenado, y si quieren algo más complejo componente desarrollado en C++.\r\nCon un componente (Librería Dinámica), es que postgres puede generar Vectores Embedding. Imaginase  una fuerte lógica de negocios. \r\n\r\nSaludos;\r\n\r\n_Originally posted by @Joseg212 in https://github.com/fastapi/fastapi/discussions/7320#discussioncomment-14469070_",
     "categorie_attendue": "autre",
     "informations_manquantes_attendues": [],
-    "note": "[Claude] Commentaire hors sujet (espagnol) recopié depuis une discussion."
+    "note": "[Claude] Commentaire hors sujet (espagnol) recopié depuis une discussion.",
+    "split": "dev"
+  },
+  {
+    "numero": 15448,
+    "url": "https://github.com/fastapi/fastapi/issues/15448",
+    "titre": "Malformed Links in Documentation Home",
+    "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nHi, \n\nI just accessed the documentation home page and saw that the links on the Opinitions sections was malformed: \n\n<img width=\"1742\" height=\"1220\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/b40f29ae-4472-4157-9ec7-a5eb1afdb85c\" />\n\nI though about correcting it to start contributing, but I don't have the time rn, so I wanted to report. If I have the time I might look into correcting this to start contributing more.\n\nPlease, feel free to connect and hope to have helped. Let me know if this is not the right place and where that would be.\n\nBest,",
+    "categorie_attendue": "documentation",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Liens cassés sur la page d'accueil de la doc (capture d'écran).",
+    "split": "test"
+  },
+  {
+    "numero": 10992,
+    "url": "https://github.com/fastapi/fastapi/issues/10992",
+    "titre": "No streaming interface can not support concurrency for  two fastapi servers ",
+    "corps": "### Privileged issue\r\n\r\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\r\n\r\n### Issue Content\r\nI set up two fastapi server as follows.\r\n![ff486bd749b1cd3bd95906a52c8620b](https://github.com/tiangolo/fastapi/assets/34344716/95c8b122-179f-41ef-8a77-6e4de52d85e2)\r\n\r\nBut I find that streaming interfaceface can support concurrency, but no streaming interface does. \r\nMy code streaming interface follows:https://github.com/lm-sys/FastChat/blob/e86e70d0b48c3d6e2223de96b20e377315dbf73e/fastchat/serve/vllm_worker.py#L182\r\nno streaming interface follows:https://github.com/lm-sys/FastChat/blob/e86e70d0b48c3d6e2223de96b20e377315dbf73e/fastchat/serve/vllm_worker.py#L192",
+    "categorie_attendue": "question",
+    "informations_manquantes_attendues": [
+      "code_reproductible"
+    ],
+    "note": "[Claude] Problème d'usage probable (code bloquant dans un endpoint non-streaming) ; le code n'est qu'en capture d'écran / lien externe -> impossible de répondre sans code minimal.",
+    "split": "test"
+  },
+  {
+    "numero": 16601,
+    "url": "https://github.com/fastapi/fastapi/issues/16601",
+    "titre": "500 Internal Server Error instead of 422 when a JSON body has NaN and a float field fails validation",
+    "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n### Description\n\nWhen a JSON request body contains `NaN` for a `float` field that fails a validation\nconstraint (e.g. `Field(gt=0)`), FastAPI returns `500 Internal Server Error` instead of\n`422 Unprocessable Content`.\n\nThe default validation error handler includes the rejected input in its response. For\n`NaN`, that value is not valid strict JSON, so serialization raises:\n\n    ValueError: Out of range float values are not JSON compliant\n\nThe same value sent as a query parameter (`?p=nan`) correctly returns 422, so the issue\nappears to be specific to JSON request bodies.\n\n### To reproduce\n\n[paste the main.py above and the curl command]\n\n### Expected behavior\n\n422 with a `greater_than` validation error for `body.amount`.\n\n### Actual behavior\n\n500 Internal Server Error. Traceback:\n\n[paste the traceback from the server log]\n\n### Environment\n\n- FastAPI version: [output of pip show fastapi]\n- Starlette version: [output of pip show starlette]\n- Pydantic version: [output of pip show pydantic]\n- Python version: [output of python --version]\n- OS: [e.g. Ubuntu 24.04]\n- Tested on latest release: [yes/no]\n\n### Additional context\n\nAlso reproduces with `Field(allow_inf_nan=False)` and no other constraint. A plain\n`float` field with no constraints accepts `NaN` and returns 200, which may be\nintentional, but it's worth documenting either way.",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [
+      "version_fastapi",
+      "version_python",
+      "code_reproductible"
+    ],
+    "note": "[Claude] Gabarit d'issue non rempli : '[paste the main.py…]' et versions en placeholders. Message d'erreur cité dans le texte, attendu/obtenu donnés.",
+    "split": "test"
+  },
+  {
+    "numero": 12780,
+    "url": "https://github.com/fastapi/fastapi/issues/12780",
+    "titre": "Dependency Injection and Field Validation",
+    "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\ncode\r\n```\r\ndef get_db():\r\n    db = SessionLocal2()\r\n    try:\r\n        yield db\r\n    except Exception as e:\r\n        logger.exception(e)\r\n        db.rollback() \r\n        raise e\r\n    finally:\r\n        db.close()\r\nclass NurseNewSchema(BaseModel):\r\n    family_user_id: str\r\n    time_day: int\r\n    nurse_master: str\r\n    nurse_remarks: str | None\r\n    nurse_title: str\r\n\r\nasync def post_new_nurse(item: NurseNewSchema, db=Depends(get_db)):\r\n    pass\r\n```\r\nWhen nurse_master is not filled in, data verification fails, but the interface executes to get_db, and when yielding db, it reports data verification failure.\r\n\r\n2024-11-06 09:58:29.965 | ERROR    | core:get_db:59 - [{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}]\r\nTraceback (most recent call last):\r\n\r\n  File \"/usr/lib/python3.10/threading.py\", line 973, in _bootstrap\r\n    self._bootstrap_inner()\r\n    │    └ <function Thread._bootstrap_inner at 0x7fd6edf39090>\r\n    └ <WorkerThread(AnyIO worker thread, started 140559949760064)>\r\n  File \"/usr/lib/python3.10/threading.py\", line 1016, in _bootstrap_inner\r\n    self.run()\r\n    │    └ <function WorkerThread.run at 0x7fd6c1500430>\r\n    └ <WorkerThread(AnyIO worker thread, started 140559949760064)>\r\n  File \"/home/ouyang/.env/paper/lib/python3.10/site-packages/anyio/_backends/_asyncio.py\", line 807, in run\r\n    result = context.run(func, *args)\r\n             │       │   │      └ (<class 'fastapi.exceptions.RequestValidationError'>, RequestValidationError([{'loc': ('body', 'nurse_master'), 'msg': 'field...\r\n             │       │   └ <bound method _GeneratorContextManager.__exit__ of <contextlib._GeneratorContextManager object at 0x7fd6c154d930>>\r\n             │       └ <method 'run' of '_contextvars.Context' objects>\r\n             └ <_contextvars.Context object at 0x7fd6d9e22700>\r\n  File \"/usr/lib/python3.10/contextlib.py\", line 153, in __exit__\r\n    self.gen.throw(typ, value, traceback)\r\n    │    │   │     │    │      └ None\r\n    │    │   │     │    └ RequestValidationError([{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}])\r\n    │    │   │     └ <class 'fastapi.exceptions.RequestValidationError'>\r\n    │    │   └ <method 'throw' of 'generator' objects>\r\n    │    └ <generator object get_db at 0x7fd6c1537b50>\r\n    └ <contextlib._GeneratorContextManager object at 0x7fd6c154d930>\r\n\r\n> File \"/home/ouyang/Desktop/poc/core.py\", line 55, in get_db\r\n    yield db\r\n          └ <sqlalchemy.orm.session.Session object at 0x7fd6c154de10>\r\nfastapi.exceptions.RequestValidationError: [{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}]\r\n\r\n   ",
+    "categorie_attendue": "question",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Comportement attendu : l'exception de validation remonte dans la dépendance avec yield et est capturée par le 'except' de get_db. Code fourni.",
+    "split": "test"
+  },
+  {
+    "numero": 16338,
+    "url": "https://github.com/fastapi/fastapi/issues/16338",
+    "titre": "FastAPI silently ignores Starlette's new max_body_size option",
+    "corps": "## Summary\n\nStarlette 1.6.0 adds a functional `max_body_size` option to `Starlette.__init__`, but FastAPI's subclass silently ignores the same keyword.\n\nFastAPI reimplements both `__init__` and `build_middleware_stack`. The current code stores unknown constructor keywords in `self.extra` and does not consume `max_body_size` or install Starlette's `RequestBodyLimitMiddleware`.\n\nThis became observable after dependency commit `fcf472e` (Starlette 1.3.1 -> 1.6.0).\n\n## Reproduction\n\nUsing the current checkout (`50113da`) with Starlette 1.6.0:\n\n```python\nfrom fastapi import FastAPI\nfrom starlette.applications import Starlette\nimport inspect\n\nprint('Starlette option:', 'max_body_size' in inspect.signature(Starlette).parameters)\nprint('FastAPI option:', 'max_body_size' in inspect.signature(FastAPI).parameters)\n\napp = FastAPI(max_body_size=1)\nprint(app.extra['max_body_size'])  # 1\nstack = app.build_middleware_stack()\nprint(any(type(m).__name__ == 'RequestBodyLimitMiddleware' for m in [\n    stack, getattr(stack, 'app', None),\n    getattr(getattr(stack, 'app', None), 'app', None),\n    getattr(getattr(getattr(stack, 'app', None), 'app', None), 'app', None),\n]))  # False\n```\n\nObserved output:\n\n```text\nStarlette option: True\nFastAPI option: False\n1\nFalse\n```\n\n## Expected behavior\n\nEither expose and enforce `max_body_size` in `FastAPI.__init__`, or reject/document it as unsupported. It should not be accepted as an unused extra when the parent Starlette class provides a feature with the same name.\n\n## Impact\n\nApplications that pass this option expecting Starlette's request-body limit receive no limit and no warning. This is a silent configuration failure; it does not change behavior for applications that never pass the option.\n\n## Suggested fix\n\nAdd a typed `max_body_size: int | None = None` parameter and include `RequestBodyLimitMiddleware` in FastAPI's middleware stack, or explicitly document the supported integration path and add a regression test ensuring the option cannot silently no-op.\n\nRelevant locations: `fastapi/applications.py` around the `**extra` constructor argument and `build_middleware_stack`.",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [
+      "version_python"
+    ],
+    "note": "[Claude] Option acceptée silencieusement puis ignorée -> bug (ambigu avec feature_request). Version via le commit, Starlette 1.6.0 donnée ; version_python par la règle du guide, comme #12901.",
+    "split": "test"
+  },
+  {
+    "numero": 14484,
+    "url": "https://github.com/fastapi/fastapi/issues/14484",
+    "titre": "In FastAPI 0.123.7, annotations from code imported in `if TYPE_CHECKING` could break",
+    "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nIn FastAPI 0.123.7, annotations from code imported in `if TYPE_CHECKING` could break\n\nOriginally discussed in https://github.com/fastapi/fastapi/discussions/14464 and https://github.com/fastapi/fastapi/pull/11355\n\nMinimal example extracted from the discussion:\n\n```Python\n# /// script\n# requires-python = \"==3.14.*\"\n# dependencies = [\n#   \"fastapi==0.123.7\",\n#   \"uvicorn\",\n# ]\n# ///\n\nfrom __future__ import annotations\n\nfrom typing import TYPE_CHECKING, Annotated\n\nfrom fastapi import Depends, FastAPI\n\nif TYPE_CHECKING:\n    from collections.abc import AsyncGenerator\n\napp = FastAPI()\n\n\nclass DummyClient:\n    async def get_people(self) -> list:\n        return [\"John Doe\", \"Jane Doe\"]\n\n    async def close(self) -> None: ...\n\n\nasync def get_client() -> AsyncGenerator[DummyClient, None]:\n    client = DummyClient()\n    yield client\n    await client.close()\n\n\nClient = Annotated[DummyClient, Depends(get_client)]\n\n\n@app.get(\"/\")\nasync def get_people(client: Client) -> list:\n    return await client.get_people()\n\n\nif __name__ == \"__main__\":\n    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)\n```\n\nHandled in https://github.com/fastapi/fastapi/pull/14485",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [
+      "message_erreur"
+    ],
+    "note": "[Claude] Ouverte par un mainteneur ; versions dans l'en-tête du script, code fourni. 'could break' évoque une erreur sans son texte -> message_erreur.",
+    "split": "test"
+  },
+  {
+    "numero": 13019,
+    "url": "https://github.com/fastapi/fastapi/issues/13019",
+    "titre": "Multipart upload is not working without a trailing slash",
+    "corps": "```\r\nExpected boundary character 45, got 20 at index 2\r\n```\r\n\r\nRelated: \r\nhttps://github.com/fastapi/fastapi/discussions/7062#discussioncomment-6090647_",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [
+      "version_fastapi",
+      "version_python",
+      "code_reproductible"
+    ],
+    "note": "[Claude] Message d'erreur fourni, mais ni versions ni code.",
+    "split": "test"
+  },
+  {
+    "numero": 15237,
+    "url": "https://github.com/fastapi/fastapi/issues/15237",
+    "titre": "scripts/people.py still ignores minimized top-level discussions in People stats",
+    "corps": "## Summary\nThe recent change in `scripts/people.py` that excludes minimized comments/replies from the FastAPI People statistics is incomplete for top-level discussions.\n\nThe GraphQL query now fetches `minimizedReason` for each discussion node, but `DiscussionsNode` does not model that field and `get_discussions_experts()` never checks it before processing the discussion's comments/replies.\n\nAs a result, a minimized discussion can still contribute participants to the People stats through its non-minimized replies/comments, even though the thread itself has already been moderation-minimized.\n\n## Relevant recent change\n- Commit: `0227991` (`🔨 Exclude spam comments from statistics in scripts/people.py`)\n\n## What I observed\nIn `scripts/people.py`:\n\n1. The GraphQL query includes `minimizedReason` on the discussion node itself.\n2. `DiscussionsNode` only defines:\n   - `number`\n   - `author`\n   - `title`\n   - `createdAt`\n   - `comments`\n3. `get_discussions_experts()` filters `comment.minimizedReason` and `reply.minimizedReason`, but never filters the discussion/thread itself.\n\nThat means the top-level moderation state is fetched but ignored.\n\n## Why this matters\nIf a discussion is minimized for spam / abuse / off-topic / duplicate reasons, the script still traverses that discussion and can count participants from replies/comments under that thread.\n\nSo the recent fix is only partial: it excludes minimized comments, but not minimized discussions.\n\n## Expected behavior\nIf a discussion itself is minimized for one of the excluded reasons, the script should skip the entire discussion when computing People statistics.\n\n## Possible fix\n- Add `minimizedReason: LowerStr | None = None` to `DiscussionsNode`\n- In `get_discussions_experts()`, skip processing when:\n\n```py\nif discussion.minimizedReason in MINIMIZED_COMMENTS_REASONS_TO_EXCLUDE:\n    continue\n```\n\n## Extra note\nBecause the GraphQL query already requests the field, this looks like an accidental omission rather than a design decision.\n",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Défaut (résultat incorrect) dans un script interne du dépôt ; versions non pertinentes, comme #12426. Analyse et correctif proposés.",
+    "split": "test"
+  },
+  {
+    "numero": 15325,
+    "url": "https://github.com/fastapi/fastapi/issues/15325",
+    "titre": "🚨 Security Vulnerability Detected: tests/test_tutorial/test_security/test_tutorial004.py",
+    "corps": "## Sentinel-Zero Automated Report\n\n**Issue:**\nThe code contains hardcoded secrets, such as the password 'secret' in the get_access_token function and the test_login function.\n\n*A patch is being generated and a PR will be linked shortly.*",
+    "categorie_attendue": "autre",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Rapport automatique 'Sentinel-Zero' / auto-promotion, même famille que #15324.",
+    "split": "test"
+  },
+  {
+    "numero": 11993,
+    "url": "https://github.com/fastapi/fastapi/issues/11993",
+    "titre": "Using fast API's multi-value Query parameters, but only receiving the last value",
+    "corps": "I followed the method in the document (https://fastapi.tiangolo.com/tutorial/query-params-str-validations/#query-parameter-list-multiple-values-with-defaults)and the parameters of the interface list, but the data obtained is always only the last data. \r\nlike this:\r\nlocalhost:8000/path/getList?q=Value1&q=Value2\r\n\r\n@router.get(\"/path/getList\")\r\nasync def get_list(\r\n        command: Union[list[str], None] = Query(default=None)\r\n):\r\n    for item in command:\r\n        print(item)\r\n\r\nconsole only log one data: Value2, Is there any way to troubleshoot?",
+    "categorie_attendue": "question",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] L'auteur suit la doc et demande comment diagnostiquer ; code fourni.",
+    "split": "test"
+  },
+  {
+    "numero": 12039,
+    "url": "https://github.com/fastapi/fastapi/issues/12039",
+    "titre": "FastAPI does not allow to send a \"None\" UploadFile",
+    "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nI have a POST method with FastAPI which has 2 params with UploadFile type. But one of them is required and one of them is Optional. When I send required param with None value, I got 422 error relating to \"Field required\". But if I send Optional param with None value, it's acceptable.\r\nWhen I use:\r\nfrom fastapi import Request\r\nAnd add:\r\nrequest: Request as extra param, then log request.form(), I don't see Optional param.\r\nIt seems to FastAPI ignored it?\r\n\r\nMy code is below:\r\nfrom fastapi import File, Request, UploadFile\r\nfrom typing import Annatoted\r\n\r\napp: FastAPI = FastAPI()\r\n\r\n@app.post(/test)\r\nasync def test(\r\n    request: Request,\r\n    firstFile: Annatoted[UploadFile, File(...)],\r\n    secondFile: Annatoted[UploadFile | None, File(...)] = None):\r\n    logger.debug(await request.form())",
+    "categorie_attendue": "question",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Erreur d'usage (File(...) sur un paramètre optionnel, envoi de None) ; code fourni.",
+    "split": "test"
+  },
+  {
+    "numero": 12987,
+    "url": "https://github.com/fastapi/fastapi/issues/12987",
+    "titre": "FastApi website issue",
+    "corps": "### Privileged issue\r\n\r\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\r\n\r\n### Issue Content\r\n\r\nIssue in Fastapi website in ubuntu-mint flavor\r\n\r\nLook at the top of the menu bar\r\n\r\n![image](https://github.com/user-attachments/assets/ffe82cdf-2e9f-4d49-bef8-6ceea8c57e85)\r\n",
+    "categorie_attendue": "documentation",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Problème d'affichage du site de la doc (capture d'écran).",
+    "split": "test"
+  },
+  {
+    "numero": 16812,
+    "url": "https://github.com/fastapi/fastapi/issues/16812",
+    "titre": "A translation that failed validation three times is written to disk anyway",
+    "corps": "# A translation that failed validation three times is written to disk anyway\n\n**Code:** `scripts/translate.py:186` (as of 05e6df7e906c)\n\n**Audit run:** [fastapi/fastapi audit on mini-ork](https://console.miniork.dev/r/BCcyikPhyTsaKf5E-Iq-8w) — every lens report, node statuses and the verification envelope behind this finding.\n\n- A translation that failed validation three times is written to disk anyway\n  - File: scripts/translate.py:182-186\n  - Feature: LLM translation pipeline (retry/validation loop in translate_page)\n  - Symptom: log prints Translation failed ... after 3 attempts then Saving translation to ...; the rejected text lands on disk and the command exits 0 — runtime-verified: FILE WRITTEN AFTER 3 FAILED CHECKS: True 'traduccion rota\\n'.\n  - Root cause: the for…else branch at :182-183 only prints; control falls through to out_path.write_text(out_content) at :186.\n  - Impact: a translation the tool itself rejected is committed and PR'd by the CI \"Create pull request\" step with green CI; the only signal is a log line.\n  - Fix shape: raise (or return) before the write in the for…else branch at scripts/translate.py:182-186.\n\n### Reproduction\n\n```py\nimport sys, types, tempfile, os; sys.path.insert(0, \"/Volumes/docker-ssd/Migration/Development/audits/campaign/work/r0003\")\nfrom pathlib import Path\nfor n in (\"typer\", \"github\", \"pydantic_ai\", \"rich\"): sys.modules[n] = types.ModuleType(n)\nT = sys.modules[\"typer\"]; T.Typer = lambda: type(\"T\", (), {\"command\": lambda s, f=None, **k: f or (lambda g: g)})(); T.Option = T.Argument = lambda **k: None\nsys.modules[\"rich\"].print = print; sys.modules[\"github\"].Github = lambda *a, **k: None\nsys.modules[\"pydantic_ai\"].Agent = lambda *a, **k: type(\"A\", (), {\"run_sync\": lambda s, p: type(\"R\", (), {\"output\": \"traduccion rota\"})()})()\nfrom scripts import translate\ntmp = tempfile.mkdtemp(); os.chdir(tmp); Path(\"docs/en/docs\").mkdir(parents=True); Path(\"docs/en/docs/index.md\").write_text(\"# Hi\\n\"); Path(\"docs/es\").mkdir(parents=True); Path(\"docs/es/llm-prompt.md\").write_text(\"\")\ntranslate.get_langs = lambda: {\"es\": \"Spanish\"}; translate.check_translation = lambda **k: (_ for _ in ()).throw(ValueError(\"boom\"))\ntranslate.translate_page(language=\"es\", en_path=Path(\"docs/en/docs/index.md\"))\nprint(\"FILE WRITTEN AFTER 3 FAILED CHECKS:\", Path(\"docs/es/docs/index.md\").exists(), repr(Path(\"docs/es/docs/index.md\").read_text() if Path(\"docs/es/docs/index.md\").exists() else \"\"))\n```\n\n`/tmp/r0003venv/bin/python zzcampaign_repro-2.py` → exit 0\n\n```\nTranslating docs/en/docs/index.md to es (Spanish)\nRunning agent for docs/es/docs/index.md (attempt 1/3)\nTranslation check failed on attempt 1/3: boom\nRunning agent for docs/es/docs/index.md (attempt 2/3)\nTranslation check failed on attempt 2/3: boom\nRunning agent for docs/es/docs/index.md (attempt 3/3)\nTranslation check failed on attempt 3/3: boom\nTranslation failed for docs/es/docs/index.md after 3 attempts\nSaving translation to docs/es/docs/index.md\nFILE WRITTEN AFTER 3 FAILED CHECKS: True 'traduccion rota\\n'\n```\n\n### Environment\n\n- `fastapi/fastapi` @ `05e6df7e906c`, Python\n- Found by a multi-lens automated audit; the snippet above was executed against this commit before filing.\n",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Défaut dans scripts/translate.py ; analyse, ligne de code et reproduction fournies.",
+    "split": "test"
+  },
+  {
+    "numero": 15111,
+    "url": "https://github.com/fastapi/fastapi/issues/15111",
+    "titre": "Injected BackgroundTasks silently discarded when Response has its own background",
+    "corps": "### Description\n\nWhen an endpoint uses both dependency-injected `BackgroundTasks` and returns a `Response` object that already has its own `background` attribute set, the injected background tasks are silently discarded. This causes tasks to disappear without any error, warning, or indication of what went wrong, which can lead to very hard-to-debug issues in production.\n\n### Example\n\n```python\nfrom fastapi import FastAPI, BackgroundTasks\nfrom starlette.responses import Response\nfrom starlette.background import BackgroundTask\n\napp = FastAPI()\n\n@app.get(\"/\")\nasync def endpoint(tasks: BackgroundTasks):\n    tasks.add_task(lambda: print(\"This will NOT be printed\"))\n    return Response(\n        content=\"Custom response\",\n        background=BackgroundTask(lambda: print(\"Only this will be printed\")),\n    )\n```\n\nIn this case, `tasks.add_task(...)` silently does nothing because the returned `Response` already has a `background` and FastAPI does not attach the injected tasks.\n\n### Current behavior\n\nThe dependency-injected `BackgroundTasks` are silently dropped with no warning or error.\n\n### Expected behavior\n\nAt minimum, a `UserWarning` should be emitted so the developer knows their injected background tasks are being discarded. The warning message should explain how to resolve the conflict.\n\n### Root cause\n\nIn `fastapi/routing.py`, the request handler checks `raw_response.background is None` before attaching the injected tasks. If the response already has a background, the injected tasks are simply ignored:\n\n```python\nif isinstance(raw_response, Response):\n    if raw_response.background is None:\n        raw_response.background = solved_result.background_tasks\n    response = raw_response\n```\n\n### Related\n\nThis is related to the discussion in #11215. Maintainer @YuriiMotov [suggested](https://github.com/fastapi/fastapi/issues/11215#issuecomment-3124203048) adding a warning in such cases, which is the approach taken in the accompanying PR.\n\n### Environment\n\n- FastAPI version: 0.135.1 (current master)\n- Python version: 3.11+",
+    "categorie_attendue": "feature_request",
+    "informations_manquantes_attendues": [],
+    "note": "[Claude] Comportement voulu mais silencieux ; l'auteur demande un UserWarning -> amélioration (ambigu avec bug). Besoin expliqué.",
+    "split": "test"
+  },
+  {
+    "numero": 11182,
+    "url": "https://github.com/fastapi/fastapi/issues/11182",
+    "titre": "Support for Pydantic deprecated fields",
+    "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nFirst of all sorry for breaking the rule here by opening an issue instead of a discussion, but the discussion template isn't really relevant and I wanted to make sure it was visible.\r\n\r\nA deprecated option is currently being added in Pydantic for fields: https://github.com/pydantic/pydantic/pull/8237\r\n\r\nCI currently breaks when running FastAPI tests, as it seems to already support deprecated params with a boolean option. Did a quick look and `Param`, which inherits from `FieldInfo`, sets the `deprecated` boolean argument on the class while I implemented it as a string.\r\n\r\nNot sure how to fix this, it's been a while since I've worked with FastAPI, but there may be some small room for changes in the upstream implementation if required. ",
+    "categorie_attendue": "bug",
+    "informations_manquantes_attendues": [
+      "version_fastapi",
+      "version_python",
+      "message_erreur"
+    ],
+    "note": "[Claude] La CI casse avec la future version de Pydantic -> bug de compatibilité, comme #12901 (ambigu avec feature_request). Erreur évoquée sans son texte.",
+    "split": "test"
   }
 ]

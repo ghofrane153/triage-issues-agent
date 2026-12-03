@@ -56,20 +56,6 @@
   "extrait": "### Description An explicit `response_model=` on a streaming route (JSONL / SSE) is accepted and silently ignored. The annotation-inferred model filters fields; the explicit parameter, which the docs present as the way to withhold a field, does not. Executed against `05e6df7e9`: ```python from typin"
  },
  {
-  "id": "issue-16812",
-  "numero": 16812,
-  "titre": "A translation that failed validation three times is written to disk anyway",
-  "corps": "# A translation that failed validation three times is written to disk anyway\n\n**Code:** `scripts/translate.py:186` (as of 05e6df7e906c)\n\n**Audit run:** [fastapi/fastapi audit on mini-ork](https://console.miniork.dev/r/BCcyikPhyTsaKf5E-Iq-8w) — every lens report, node statuses and the verification envelope behind this finding.\n\n- A translation that failed validation three times is written to disk anyway\n  - File: scripts/translate.py:182-186\n  - Feature: LLM translation pipeline (retry/validation loop in translate_page)\n  - Symptom: log prints Translation failed ... after 3 attempts then Saving translation to ...; the rejected text lands on disk and the command exits 0 — runtime-verified: FILE WRITTEN AFTER 3 FAILED CHECKS: True 'traduccion rota\\n'.\n  - Root cause: the for…else branch at :182-183 only prints; control falls through to out_path.write_text(out_content) at :186.\n  - Impact: a translation the tool itself rejected is committed and PR'd by the CI \"Create pull request\" step with green CI; the only signal is a log line.\n  - Fix shape: raise (or return) before the write in the for…else branch at scripts/translate.py:182-186.\n\n### Reproduction\n\n```py\nimport sys, types, tempfile, os; sys.path.insert(0, \"/Volumes/docker-ssd/Migration/Development/audits/campaign/work/r0003\")\nfrom pathlib import Path\nfor n in (\"typer\", \"github\", \"pydantic_ai\", \"rich\"): sys.modules[n] = types.ModuleType(n)\nT = sys.modules[\"typer\"]; T.Typer = lambda: type(\"T\", (), {\"command\": lambda s, f=None, **k: f or (lambda g: g)})(); T.Option = T.Argument = lambda **k: None\nsys.modules[\"rich\"].print = print; sys.modules[\"github\"].Github = lambda *a, **k: None\nsys.modules[\"pydantic_ai\"].Agent = lambda *a, **k: type(\"A\", (), {\"run_sync\": lambda s, p: type(\"R\", (), {\"output\": \"traduccion rota\"})()})()\nfrom scripts import translate\ntmp = tempfile.mkdtemp(); os.chdir(tmp); Path(\"docs/en/docs\").mkdir(parents=True); Path(\"docs/en/docs/index.md\").write_text(\"# Hi\\n\"); Path(\"docs/es\").mkdir(parents=True); Path(\"docs/es/llm-prompt.md\").write_text(\"\")\ntranslate.get_langs = lambda: {\"es\": \"Spanish\"}; translate.check_translation = lambda **k: (_ for _ in ()).throw(ValueError(\"boom\"))\ntranslate.translate_page(language=\"es\", en_path=Path(\"docs/en/docs/index.md\"))\nprint(\"FILE WRITTEN AFTER 3 FAILED CHECKS:\", Path(\"docs/es/docs/index.md\").exists(), repr(Path(\"docs/es/docs/index.md\").read_text() if Path(\"docs/es/docs/index.md\").exists() else \"\"))\n```\n\n`/tmp/r0003venv/bin/python zzcampaign_repro-2.py` → exit 0\n\n```\nTranslating docs/en/docs/index.md to es (Spanish)\nRunning agent for docs/es/docs/index.md (attempt 1/3)\nTranslation check failed on attempt 1/3: boom\nRunning agent for docs/es/docs/index.md (attempt 2/3)\nTranslation check failed on attempt 2/3: boom\nRunning agent for docs/es/docs/index.md (attempt 3/3)\nTranslation check failed on attempt 3/3: boom\nTranslation failed for docs/es/docs/index.md after 3 attempts\nSaving translation to docs/es/docs/index.md\nFILE WRITTEN AFTER 3 FAILED CHECKS: True 'traduccion rota\\n'\n```\n\n### Environment\n\n- `fastapi/fastapi` @ `05e6df7e906c`, Python\n- Found by a multi-lens automated audit; the snippet above was executed against this commit before filing.\n",
-  "labels": [],
-  "raison_fermeture": "not_planned",
-  "cree_le": "2026-11-28T04:49:34Z",
-  "ferme_le": "2026-11-28T08:33:24Z",
-  "auteur": "amirkhakshour",
-  "nb_commentaires": 2,
-  "url": "https://github.com/fastapi/fastapi/issues/16812",
-  "extrait": "# A translation that failed validation three times is written to disk anyway **Code:** `scripts/translate.py:186` (as of 05e6df7e906c) **Audit run:** [fastapi/fastapi audit on mini-ork](https://console.miniork.dev/r/BCcyikPhyTsaKf5E-Iq-8w) — every lens report, node statuses and the verification enve"
- },
- {
   "id": "issue-16811",
   "numero": 16811,
   "titre": "translate-lang ignores the target language and always writes Spanish",
@@ -110,20 +96,6 @@
   "nb_commentaires": 2,
   "url": "https://github.com/fastapi/fastapi/issues/16803",
   "extrait": "### Description After upgrading from FastAPI 0.164.0 to 0.165.0, routes from routers added via `include_router` return 404. Only the first few included routers resolve correctly; the rest appear as `_IncludedRouter` objects in `app.routes` but their endpoints are unreachable. The OpenAPI spec at `/o"
- },
- {
-  "id": "issue-16601",
-  "numero": 16601,
-  "titre": "500 Internal Server Error instead of 422 when a JSON body has NaN and a float field fails validation",
-  "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\n### Description\n\nWhen a JSON request body contains `NaN` for a `float` field that fails a validation\nconstraint (e.g. `Field(gt=0)`), FastAPI returns `500 Internal Server Error` instead of\n`422 Unprocessable Content`.\n\nThe default validation error handler includes the rejected input in its response. For\n`NaN`, that value is not valid strict JSON, so serialization raises:\n\n    ValueError: Out of range float values are not JSON compliant\n\nThe same value sent as a query parameter (`?p=nan`) correctly returns 422, so the issue\nappears to be specific to JSON request bodies.\n\n### To reproduce\n\n[paste the main.py above and the curl command]\n\n### Expected behavior\n\n422 with a `greater_than` validation error for `body.amount`.\n\n### Actual behavior\n\n500 Internal Server Error. Traceback:\n\n[paste the traceback from the server log]\n\n### Environment\n\n- FastAPI version: [output of pip show fastapi]\n- Starlette version: [output of pip show starlette]\n- Pydantic version: [output of pip show pydantic]\n- Python version: [output of python --version]\n- OS: [e.g. Ubuntu 24.04]\n- Tested on latest release: [yes/no]\n\n### Additional context\n\nAlso reproduces with `Field(allow_inf_nan=False)` and no other constraint. A plain\n`float` field with no constraints accepts `NaN` and returns 200, which may be\nintentional, but it's worth documenting either way.",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-10-22T23:01:52Z",
-  "ferme_le": "2026-10-23T04:48:20Z",
-  "auteur": "KLI888",
-  "nb_commentaires": 1,
-  "url": "https://github.com/fastapi/fastapi/issues/16601",
-  "extrait": "### Privileged issue - [x] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content ### Description When a JSON request body contains `NaN` for a `float` field that fails a validation constraint (e.g. `Field(gt=0)`), FastAPI returns `500 Internal Server Error` instead of `422"
  },
  {
   "id": "issue-16451",
@@ -182,20 +154,6 @@
   "nb_commentaires": 0,
   "url": "https://github.com/fastapi/fastapi/issues/16345",
   "extrait": "This issue was opened accidentally while testing an integration. No action is needed. Apologies for the noise."
- },
- {
-  "id": "issue-16338",
-  "numero": 16338,
-  "titre": "FastAPI silently ignores Starlette's new max_body_size option",
-  "corps": "## Summary\n\nStarlette 1.6.0 adds a functional `max_body_size` option to `Starlette.__init__`, but FastAPI's subclass silently ignores the same keyword.\n\nFastAPI reimplements both `__init__` and `build_middleware_stack`. The current code stores unknown constructor keywords in `self.extra` and does not consume `max_body_size` or install Starlette's `RequestBodyLimitMiddleware`.\n\nThis became observable after dependency commit `fcf472e` (Starlette 1.3.1 -> 1.6.0).\n\n## Reproduction\n\nUsing the current checkout (`50113da`) with Starlette 1.6.0:\n\n```python\nfrom fastapi import FastAPI\nfrom starlette.applications import Starlette\nimport inspect\n\nprint('Starlette option:', 'max_body_size' in inspect.signature(Starlette).parameters)\nprint('FastAPI option:', 'max_body_size' in inspect.signature(FastAPI).parameters)\n\napp = FastAPI(max_body_size=1)\nprint(app.extra['max_body_size'])  # 1\nstack = app.build_middleware_stack()\nprint(any(type(m).__name__ == 'RequestBodyLimitMiddleware' for m in [\n    stack, getattr(stack, 'app', None),\n    getattr(getattr(stack, 'app', None), 'app', None),\n    getattr(getattr(getattr(stack, 'app', None), 'app', None), 'app', None),\n]))  # False\n```\n\nObserved output:\n\n```text\nStarlette option: True\nFastAPI option: False\n1\nFalse\n```\n\n## Expected behavior\n\nEither expose and enforce `max_body_size` in `FastAPI.__init__`, or reject/document it as unsupported. It should not be accepted as an unused extra when the parent Starlette class provides a feature with the same name.\n\n## Impact\n\nApplications that pass this option expecting Starlette's request-body limit receive no limit and no warning. This is a silent configuration failure; it does not change behavior for applications that never pass the option.\n\n## Suggested fix\n\nAdd a typed `max_body_size: int | None = None` parameter and include `RequestBodyLimitMiddleware` in FastAPI's middleware stack, or explicitly document the supported integration path and add a regression test ensuring the option cannot silently no-op.\n\nRelevant locations: `fastapi/applications.py` around the `**extra` constructor argument and `build_middleware_stack`.",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-09-09T07:21:21Z",
-  "ferme_le": "2026-09-09T07:27:07Z",
-  "auteur": "Marco260104",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/16338",
-  "extrait": "## Summary Starlette 1.6.0 adds a functional `max_body_size` option to `Starlette.__init__`, but FastAPI's subclass silently ignores the same keyword. FastAPI reimplements both `__init__` and `build_middleware_stack`. The current code stores unknown constructor keywords in `self.extra` and does not "
  },
  {
   "id": "issue-16334",
@@ -555,20 +513,6 @@
   "extrait": "## Code Review: fastapi/fastapi Recent Changes (Last 10 Days) ### Overview Reviewed recent commits from ~Apr 22 to May 1, 2026. ### Low-Risk Changes - UI/Docs updates: interactive tabs, layout styling (#15458, #15462) - Release v0.136.1 with Pydantic v2 deprecation fixes - No security patches needed"
  },
  {
-  "id": "issue-15448",
-  "numero": 15448,
-  "titre": "Malformed Links in Documentation Home",
-  "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nHi, \n\nI just accessed the documentation home page and saw that the links on the Opinitions sections was malformed: \n\n<img width=\"1742\" height=\"1220\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/b40f29ae-4472-4157-9ec7-a5eb1afdb85c\" />\n\nI though about correcting it to start contributing, but I don't have the time rn, so I wanted to report. If I have the time I might look into correcting this to start contributing more.\n\nPlease, feel free to connect and hope to have helped. Let me know if this is not the right place and where that would be.\n\nBest,",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-04-29T01:47:27Z",
-  "ferme_le": "2026-04-30T15:03:21Z",
-  "auteur": "mrmurilo75",
-  "nb_commentaires": 2,
-  "url": "https://github.com/fastapi/fastapi/issues/15448",
-  "extrait": "### Privileged issue - [x] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content Hi, I just accessed the documentation home page and saw that the links on the Opinitions sections was malformed: <img width=\"1742\" height=\"1220\" alt=\"Image\" src=\"https://github.com/user-attach"
- },
- {
   "id": "issue-15401",
   "numero": 15401,
   "titre": "SSE `stream_item_type` not propagated through `APIRouter` + `include_router`",
@@ -581,20 +525,6 @@
   "nb_commentaires": 7,
   "url": "https://github.com/fastapi/fastapi/issues/15401",
   "extrait": "### Summary When an SSE route (`response_class=EventSourceResponse` + `AsyncIterator[Frame]` return annotation) is defined on an `APIRouter` and then merged onto a `FastAPI` app via `include_router`, the resulting merged route loses its `stream_item_type`. As a consequence, the OpenAPI `text/event-s"
- },
- {
-  "id": "issue-15325",
-  "numero": 15325,
-  "titre": "🚨 Security Vulnerability Detected: tests/test_tutorial/test_security/test_tutorial004.py",
-  "corps": "## Sentinel-Zero Automated Report\n\n**Issue:**\nThe code contains hardcoded secrets, such as the password 'secret' in the get_access_token function and the test_login function.\n\n*A patch is being generated and a PR will be linked shortly.*",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-04-12T09:31:49Z",
-  "ferme_le": "2026-04-12T11:26:00Z",
-  "auteur": "Sumedh-6504",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/15325",
-  "extrait": "## Sentinel-Zero Automated Report **Issue:** The code contains hardcoded secrets, such as the password 'secret' in the get_access_token function and the test_login function. *A patch is being generated and a PR will be linked shortly.*"
  },
  {
   "id": "issue-15322",
@@ -637,20 +567,6 @@
   "nb_commentaires": 0,
   "url": "https://github.com/fastapi/fastapi/issues/15238",
   "extrait": "## Summary The recent change in PR #15136 adds `ty check fastapi` to `scripts/lint.sh`, but FastAPI now maintains the static-analysis command set in multiple places with slightly different entrypoints: - `scripts/lint.sh` - `.pre-commit-config.yaml` - `.github/workflows/pre-commit.yml` / CI setup Th"
- },
- {
-  "id": "issue-15237",
-  "numero": 15237,
-  "titre": "scripts/people.py still ignores minimized top-level discussions in People stats",
-  "corps": "## Summary\nThe recent change in `scripts/people.py` that excludes minimized comments/replies from the FastAPI People statistics is incomplete for top-level discussions.\n\nThe GraphQL query now fetches `minimizedReason` for each discussion node, but `DiscussionsNode` does not model that field and `get_discussions_experts()` never checks it before processing the discussion's comments/replies.\n\nAs a result, a minimized discussion can still contribute participants to the People stats through its non-minimized replies/comments, even though the thread itself has already been moderation-minimized.\n\n## Relevant recent change\n- Commit: `0227991` (`🔨 Exclude spam comments from statistics in scripts/people.py`)\n\n## What I observed\nIn `scripts/people.py`:\n\n1. The GraphQL query includes `minimizedReason` on the discussion node itself.\n2. `DiscussionsNode` only defines:\n   - `number`\n   - `author`\n   - `title`\n   - `createdAt`\n   - `comments`\n3. `get_discussions_experts()` filters `comment.minimizedReason` and `reply.minimizedReason`, but never filters the discussion/thread itself.\n\nThat means the top-level moderation state is fetched but ignored.\n\n## Why this matters\nIf a discussion is minimized for spam / abuse / off-topic / duplicate reasons, the script still traverses that discussion and can count participants from replies/comments under that thread.\n\nSo the recent fix is only partial: it excludes minimized comments, but not minimized discussions.\n\n## Expected behavior\nIf a discussion itself is minimized for one of the excluded reasons, the script should skip the entire discussion when computing People statistics.\n\n## Possible fix\n- Add `minimizedReason: LowerStr | None = None` to `DiscussionsNode`\n- In `get_discussions_experts()`, skip processing when:\n\n```py\nif discussion.minimizedReason in MINIMIZED_COMMENTS_REASONS_TO_EXCLUDE:\n    continue\n```\n\n## Extra note\nBecause the GraphQL query already requests the field, this looks like an accidental omission rather than a design decision.\n",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-03-27T12:37:13Z",
-  "ferme_le": "2026-03-27T13:54:55Z",
-  "auteur": "jackleeio",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/15237",
-  "extrait": "## Summary The recent change in `scripts/people.py` that excludes minimized comments/replies from the FastAPI People statistics is incomplete for top-level discussions. The GraphQL query now fetches `minimizedReason` for each discussion node, but `DiscussionsNode` does not model that field and `get_"
  },
  {
   "id": "issue-15236",
@@ -721,20 +637,6 @@
   "nb_commentaires": 1,
   "url": "https://github.com/fastapi/fastapi/issues/15118",
   "extrait": "## 🌐 Urdu (اردو) Documentation Translation — Review Tracker This issue tracks the review progress for the complete Urdu documentation translation added in #15117. ### 📖 Preview the docs 👉 **[Preview Urdu Docs](https://d914cf26.fastapitiangolo.pages.dev/ur/)** ### 🤝 How to help review This is a **col"
- },
- {
-  "id": "issue-15111",
-  "numero": 15111,
-  "titre": "Injected BackgroundTasks silently discarded when Response has its own background",
-  "corps": "### Description\n\nWhen an endpoint uses both dependency-injected `BackgroundTasks` and returns a `Response` object that already has its own `background` attribute set, the injected background tasks are silently discarded. This causes tasks to disappear without any error, warning, or indication of what went wrong, which can lead to very hard-to-debug issues in production.\n\n### Example\n\n```python\nfrom fastapi import FastAPI, BackgroundTasks\nfrom starlette.responses import Response\nfrom starlette.background import BackgroundTask\n\napp = FastAPI()\n\n@app.get(\"/\")\nasync def endpoint(tasks: BackgroundTasks):\n    tasks.add_task(lambda: print(\"This will NOT be printed\"))\n    return Response(\n        content=\"Custom response\",\n        background=BackgroundTask(lambda: print(\"Only this will be printed\")),\n    )\n```\n\nIn this case, `tasks.add_task(...)` silently does nothing because the returned `Response` already has a `background` and FastAPI does not attach the injected tasks.\n\n### Current behavior\n\nThe dependency-injected `BackgroundTasks` are silently dropped with no warning or error.\n\n### Expected behavior\n\nAt minimum, a `UserWarning` should be emitted so the developer knows their injected background tasks are being discarded. The warning message should explain how to resolve the conflict.\n\n### Root cause\n\nIn `fastapi/routing.py`, the request handler checks `raw_response.background is None` before attaching the injected tasks. If the response already has a background, the injected tasks are simply ignored:\n\n```python\nif isinstance(raw_response, Response):\n    if raw_response.background is None:\n        raw_response.background = solved_result.background_tasks\n    response = raw_response\n```\n\n### Related\n\nThis is related to the discussion in #11215. Maintainer @YuriiMotov [suggested](https://github.com/fastapi/fastapi/issues/11215#issuecomment-3124203048) adding a warning in such cases, which is the approach taken in the accompanying PR.\n\n### Environment\n\n- FastAPI version: 0.135.1 (current master)\n- Python version: 3.11+",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2026-03-14T06:11:27Z",
-  "ferme_le": "2026-03-14T06:35:04Z",
-  "auteur": "mango766",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/15111",
-  "extrait": "### Description When an endpoint uses both dependency-injected `BackgroundTasks` and returns a `Response` object that already has its own `background` attribute set, the injected background tasks are silently discarded. This causes tasks to disappear without any error, warning, or indication of what"
  },
  {
   "id": "issue-15085",
@@ -1003,22 +905,6 @@
   "nb_commentaires": 0,
   "url": "https://github.com/fastapi/fastapi/issues/14493",
   "extrait": "Slow response under load"
- },
- {
-  "id": "issue-14484",
-  "numero": 14484,
-  "titre": "In FastAPI 0.123.7, annotations from code imported in `if TYPE_CHECKING` could break",
-  "corps": "### Privileged issue\n\n- [x] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nIn FastAPI 0.123.7, annotations from code imported in `if TYPE_CHECKING` could break\n\nOriginally discussed in https://github.com/fastapi/fastapi/discussions/14464 and https://github.com/fastapi/fastapi/pull/11355\n\nMinimal example extracted from the discussion:\n\n```Python\n# /// script\n# requires-python = \"==3.14.*\"\n# dependencies = [\n#   \"fastapi==0.123.7\",\n#   \"uvicorn\",\n# ]\n# ///\n\nfrom __future__ import annotations\n\nfrom typing import TYPE_CHECKING, Annotated\n\nfrom fastapi import Depends, FastAPI\n\nif TYPE_CHECKING:\n    from collections.abc import AsyncGenerator\n\napp = FastAPI()\n\n\nclass DummyClient:\n    async def get_people(self) -> list:\n        return [\"John Doe\", \"Jane Doe\"]\n\n    async def close(self) -> None: ...\n\n\nasync def get_client() -> AsyncGenerator[DummyClient, None]:\n    client = DummyClient()\n    yield client\n    await client.close()\n\n\nClient = Annotated[DummyClient, Depends(get_client)]\n\n\n@app.get(\"/\")\nasync def get_people(client: Client) -> list:\n    return await client.get_people()\n\n\nif __name__ == \"__main__\":\n    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)\n```\n\nHandled in https://github.com/fastapi/fastapi/pull/14485",
-  "labels": [
-   "bug"
-  ],
-  "raison_fermeture": "completed",
-  "cree_le": "2025-12-10T11:53:19Z",
-  "ferme_le": "2025-12-10T12:12:15Z",
-  "auteur": "tiangolo",
-  "nb_commentaires": 1,
-  "url": "https://github.com/fastapi/fastapi/issues/14484",
-  "extrait": "### Privileged issue - [x] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content In FastAPI 0.123.7, annotations from code imported in `if TYPE_CHECKING` could break Originally discussed in https://github.com/fastapi/fastapi/discussions/14464 and https://github.com/fastapi"
  },
  {
   "id": "issue-14483",
@@ -1538,34 +1424,6 @@
   "extrait": "### Discussed in https://github.com/fastapi/fastapi/discussions/8428 <div type='discussions-op-text'> <sup>Originally posted by **NewSouthMjos** December 5, 2022</sup> ### First Check - [X] I added a very descriptive title to this issue. - [X] I used the GitHub search to find a similar issue and did"
  },
  {
-  "id": "issue-13019",
-  "numero": 13019,
-  "titre": "Multipart upload is not working without a trailing slash",
-  "corps": "```\r\nExpected boundary character 45, got 20 at index 2\r\n```\r\n\r\nRelated: \r\nhttps://github.com/fastapi/fastapi/discussions/7062#discussioncomment-6090647_",
-  "labels": [],
-  "raison_fermeture": "not_planned",
-  "cree_le": "2024-12-01T13:28:18Z",
-  "ferme_le": "2024-12-03T10:14:34Z",
-  "auteur": "fax1ty",
-  "nb_commentaires": 3,
-  "url": "https://github.com/fastapi/fastapi/issues/13019",
-  "extrait": "``` Expected boundary character 45, got 20 at index 2 ``` Related: https://github.com/fastapi/fastapi/discussions/7062#discussioncomment-6090647_"
- },
- {
-  "id": "issue-12987",
-  "numero": 12987,
-  "titre": "FastApi website issue",
-  "corps": "### Privileged issue\r\n\r\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\r\n\r\n### Issue Content\r\n\r\nIssue in Fastapi website in ubuntu-mint flavor\r\n\r\nLook at the top of the menu bar\r\n\r\n![image](https://github.com/user-attachments/assets/ffe82cdf-2e9f-4d49-bef8-6ceea8c57e85)\r\n",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2024-11-25T18:34:18Z",
-  "ferme_le": "2024-11-26T06:56:54Z",
-  "auteur": "KamranUmer",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/12987",
-  "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content Issue in Fastapi website in ubuntu-mint flavor Look at the top of the menu bar ![image](https://github.com/user-attachments/assets/ffe82cdf-2e9f-4d49-bef8-6ceea8c57e85)"
- },
- {
   "id": "issue-12965",
   "numero": 12965,
   "titre": "Will FastAPI support QUERY http method? \"app.query\"",
@@ -1608,20 +1466,6 @@
   "nb_commentaires": 0,
   "url": "https://github.com/fastapi/fastapi/issues/12924",
   "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content ![image](https://github.com/user-attachments/assets/531ebf3c-0d76-4241-a742-b9286e20736d) ![image](https://github.com/user-attachments/assets/7942db47-2a25-4af7-aaa1-4a6c40ccd735) ![image](htt"
- },
- {
-  "id": "issue-12780",
-  "numero": 12780,
-  "titre": "Dependency Injection and Field Validation",
-  "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\ncode\r\n```\r\ndef get_db():\r\n    db = SessionLocal2()\r\n    try:\r\n        yield db\r\n    except Exception as e:\r\n        logger.exception(e)\r\n        db.rollback() \r\n        raise e\r\n    finally:\r\n        db.close()\r\nclass NurseNewSchema(BaseModel):\r\n    family_user_id: str\r\n    time_day: int\r\n    nurse_master: str\r\n    nurse_remarks: str | None\r\n    nurse_title: str\r\n\r\nasync def post_new_nurse(item: NurseNewSchema, db=Depends(get_db)):\r\n    pass\r\n```\r\nWhen nurse_master is not filled in, data verification fails, but the interface executes to get_db, and when yielding db, it reports data verification failure.\r\n\r\n2024-11-06 09:58:29.965 | ERROR    | core:get_db:59 - [{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}]\r\nTraceback (most recent call last):\r\n\r\n  File \"/usr/lib/python3.10/threading.py\", line 973, in _bootstrap\r\n    self._bootstrap_inner()\r\n    │    └ <function Thread._bootstrap_inner at 0x7fd6edf39090>\r\n    └ <WorkerThread(AnyIO worker thread, started 140559949760064)>\r\n  File \"/usr/lib/python3.10/threading.py\", line 1016, in _bootstrap_inner\r\n    self.run()\r\n    │    └ <function WorkerThread.run at 0x7fd6c1500430>\r\n    └ <WorkerThread(AnyIO worker thread, started 140559949760064)>\r\n  File \"/home/ouyang/.env/paper/lib/python3.10/site-packages/anyio/_backends/_asyncio.py\", line 807, in run\r\n    result = context.run(func, *args)\r\n             │       │   │      └ (<class 'fastapi.exceptions.RequestValidationError'>, RequestValidationError([{'loc': ('body', 'nurse_master'), 'msg': 'field...\r\n             │       │   └ <bound method _GeneratorContextManager.__exit__ of <contextlib._GeneratorContextManager object at 0x7fd6c154d930>>\r\n             │       └ <method 'run' of '_contextvars.Context' objects>\r\n             └ <_contextvars.Context object at 0x7fd6d9e22700>\r\n  File \"/usr/lib/python3.10/contextlib.py\", line 153, in __exit__\r\n    self.gen.throw(typ, value, traceback)\r\n    │    │   │     │    │      └ None\r\n    │    │   │     │    └ RequestValidationError([{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}])\r\n    │    │   │     └ <class 'fastapi.exceptions.RequestValidationError'>\r\n    │    │   └ <method 'throw' of 'generator' objects>\r\n    │    └ <generator object get_db at 0x7fd6c1537b50>\r\n    └ <contextlib._GeneratorContextManager object at 0x7fd6c154d930>\r\n\r\n> File \"/home/ouyang/Desktop/poc/core.py\", line 55, in get_db\r\n    yield db\r\n          └ <sqlalchemy.orm.session.Session object at 0x7fd6c154de10>\r\nfastapi.exceptions.RequestValidationError: [{'loc': ('body', 'nurse_master'), 'msg': 'field required', 'type': 'value_error.missing'}]\r\n\r\n   ",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2024-11-06T01:59:36Z",
-  "ferme_le": "2024-11-15T08:55:08Z",
-  "auteur": "ouyangqr",
-  "nb_commentaires": 2,
-  "url": "https://github.com/fastapi/fastapi/issues/12780",
-  "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content code ``` def get_db(): db = SessionLocal2() try: yield db except Exception as e: logger.exception(e) db.rollback() raise e finally: db.close() class NurseNewSchema(BaseModel): family_user_id: "
  },
  {
   "id": "issue-12497",
@@ -1835,20 +1679,6 @@
   "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content https://github.com/bibektimilsina00/FastAPI-PgStarterKit"
  },
  {
-  "id": "issue-12039",
-  "numero": 12039,
-  "titre": "FastAPI does not allow to send a \"None\" UploadFile",
-  "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nI have a POST method with FastAPI which has 2 params with UploadFile type. But one of them is required and one of them is Optional. When I send required param with None value, I got 422 error relating to \"Field required\". But if I send Optional param with None value, it's acceptable.\r\nWhen I use:\r\nfrom fastapi import Request\r\nAnd add:\r\nrequest: Request as extra param, then log request.form(), I don't see Optional param.\r\nIt seems to FastAPI ignored it?\r\n\r\nMy code is below:\r\nfrom fastapi import File, Request, UploadFile\r\nfrom typing import Annatoted\r\n\r\napp: FastAPI = FastAPI()\r\n\r\n@app.post(/test)\r\nasync def test(\r\n    request: Request,\r\n    firstFile: Annatoted[UploadFile, File(...)],\r\n    secondFile: Annatoted[UploadFile | None, File(...)] = None):\r\n    logger.debug(await request.form())",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2024-08-19T11:07:12Z",
-  "ferme_le": "2024-08-19T11:18:04Z",
-  "auteur": "phuchm",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/12039",
-  "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content I have a POST method with FastAPI which has 2 params with UploadFile type. But one of them is required and one of them is Optional. When I send required param with None value, I got 422 error "
- },
- {
   "id": "issue-12017",
   "numero": 12017,
   "titre": "👷🏻 Recently, the CI is failing due to docs building failures",
@@ -1878,20 +1708,6 @@
   "nb_commentaires": 0,
   "url": "https://github.com/fastapi/fastapi/issues/12010",
   "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content i use this command to start my application ` nohup uvicorn app:app --host 0.0.0.0 --port 8000 --workers 5 > ../app.log 2>&1 &` my task code `async def my_task(): do some curd code trigger = Cr"
- },
- {
-  "id": "issue-11993",
-  "numero": 11993,
-  "titre": "Using fast API's multi-value Query parameters, but only receiving the last value",
-  "corps": "I followed the method in the document (https://fastapi.tiangolo.com/tutorial/query-params-str-validations/#query-parameter-list-multiple-values-with-defaults)and the parameters of the interface list, but the data obtained is always only the last data. \r\nlike this:\r\nlocalhost:8000/path/getList?q=Value1&q=Value2\r\n\r\n@router.get(\"/path/getList\")\r\nasync def get_list(\r\n        command: Union[list[str], None] = Query(default=None)\r\n):\r\n    for item in command:\r\n        print(item)\r\n\r\nconsole only log one data: Value2, Is there any way to troubleshoot?",
-  "labels": [],
-  "raison_fermeture": "not_planned",
-  "cree_le": "2024-08-12T11:39:51Z",
-  "ferme_le": "2024-08-12T12:02:44Z",
-  "auteur": "syxiao2018",
-  "nb_commentaires": 1,
-  "url": "https://github.com/fastapi/fastapi/issues/11993",
-  "extrait": "I followed the method in the document (https://fastapi.tiangolo.com/tutorial/query-params-str-validations/#query-parameter-list-multiple-values-with-defaults)and the parameters of the interface list, but the data obtained is always only the last data. like this: localhost:8000/path/getList?q=Value1&"
  },
  {
   "id": "issue-11989",
@@ -2222,23 +2038,6 @@
   "extrait": "### Discussed in https://github.com/tiangolo/fastapi/discussions/11214 <div type='discussions-op-text'> <sup>Originally posted by **netanel-haber** February 28, 2024</sup> ### First Check - [X] I added a very descriptive title here. - [X] I used the GitHub search to find a similar question and didn'"
  },
  {
-  "id": "issue-11182",
-  "numero": 11182,
-  "titre": "Support for Pydantic deprecated fields",
-  "corps": "### Privileged issue\n\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\n\n### Issue Content\n\nFirst of all sorry for breaking the rule here by opening an issue instead of a discussion, but the discussion template isn't really relevant and I wanted to make sure it was visible.\r\n\r\nA deprecated option is currently being added in Pydantic for fields: https://github.com/pydantic/pydantic/pull/8237\r\n\r\nCI currently breaks when running FastAPI tests, as it seems to already support deprecated params with a boolean option. Did a quick look and `Param`, which inherits from `FieldInfo`, sets the `deprecated` boolean argument on the class while I implemented it as a string.\r\n\r\nNot sure how to fix this, it's been a while since I've worked with FastAPI, but there may be some small room for changes in the upstream implementation if required. ",
-  "labels": [
-   "feature",
-   "p3"
-  ],
-  "raison_fermeture": "completed",
-  "cree_le": "2024-02-22T13:21:26Z",
-  "ferme_le": "2024-02-29T20:03:03Z",
-  "auteur": "Viicos",
-  "nb_commentaires": 1,
-  "url": "https://github.com/fastapi/fastapi/issues/11182",
-  "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content First of all sorry for breaking the rule here by opening an issue instead of a discussion, but the discussion template isn't really relevant and I wanted to make sure it was visible. A depreca"
- },
- {
   "id": "issue-11159",
   "numero": 11159,
   "titre": "Middleware runs twice ",
@@ -2341,20 +2140,6 @@
   "nb_commentaires": 5,
   "url": "https://github.com/fastapi/fastapi/issues/10998",
   "extrait": "### Discussed in https://github.com/tiangolo/fastapi/discussions/10531 <div type='discussions-op-text'> <sup>Originally posted by **jamesbraza** October 26, 2023</sup> ### First Check - [X] I added a very descriptive title here. - [X] I used the GitHub search to find a similar question and didn't fi"
- },
- {
-  "id": "issue-10992",
-  "numero": 10992,
-  "titre": "No streaming interface can not support concurrency for  two fastapi servers ",
-  "corps": "### Privileged issue\r\n\r\n- [X] I'm @tiangolo or he asked me directly to create an issue here.\r\n\r\n### Issue Content\r\nI set up two fastapi server as follows.\r\n![ff486bd749b1cd3bd95906a52c8620b](https://github.com/tiangolo/fastapi/assets/34344716/95c8b122-179f-41ef-8a77-6e4de52d85e2)\r\n\r\nBut I find that streaming interfaceface can support concurrency, but no streaming interface does. \r\nMy code streaming interface follows:https://github.com/lm-sys/FastChat/blob/e86e70d0b48c3d6e2223de96b20e377315dbf73e/fastchat/serve/vllm_worker.py#L182\r\nno streaming interface follows:https://github.com/lm-sys/FastChat/blob/e86e70d0b48c3d6e2223de96b20e377315dbf73e/fastchat/serve/vllm_worker.py#L192",
-  "labels": [],
-  "raison_fermeture": "completed",
-  "cree_le": "2024-01-19T07:09:18Z",
-  "ferme_le": "2024-01-19T09:05:58Z",
-  "auteur": "yjjiang11",
-  "nb_commentaires": 0,
-  "url": "https://github.com/fastapi/fastapi/issues/10992",
-  "extrait": "### Privileged issue - [X] I'm @tiangolo or he asked me directly to create an issue here. ### Issue Content I set up two fastapi server as follows. ![ff486bd749b1cd3bd95906a52c8620b](https://github.com/tiangolo/fastapi/assets/34344716/95c8b122-179f-41ef-8a77-6e4de52d85e2) But I find that streaming i"
  },
  {
   "id": "issue-10945",

@@ -13,6 +13,7 @@ dependencies = [
     "mcp[cli]<2",
     "python-dotenv>=1.2.4",
     "sentence-transformers>=6.3.0",
+    "streamlit>=1.68.0",
     "uvicorn[standard]>=0.55.0",
 ]  # ajoutées au fil des étapes avec `uv add`
 

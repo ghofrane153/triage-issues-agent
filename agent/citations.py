@@ -6,7 +6,8 @@ et notés dans citations_rejetees (mesuré par l'évaluation).
 Les URL, fichiers et sections viennent des outils, jamais du LLM.
 """
 
-from agent.schemas import FicheTriage, IssueSimilaire, PassageDocumentation, SortieLLM
+from agent.schemas import (INFOS_PAR_CATEGORIE, FicheTriage, IssueSimilaire,
+                           PassageDocumentation, SortieLLM)
 
 
 def construire_fiche(sortie: SortieLLM, docs: list[dict], issues: list[dict]) -> FicheTriage:
@@ -39,7 +40,9 @@ def construire_fiche(sortie: SortieLLM, docs: list[dict], issues: list[dict]) ->
     return FicheTriage(
         categorie=sortie.categorie,
         justification_categorie=sortie.justification_categorie,
-        informations_manquantes=sorted(set(sortie.informations_manquantes)),
+        # Seules les informations pertinentes pour la catégorie choisie sont gardées
+        informations_manquantes=sorted(
+            set(sortie.informations_manquantes) & INFOS_PAR_CATEGORIE[sortie.categorie]),
         issues_similaires=similaires,
         passages_documentation=passages,
         resume=sortie.resume,

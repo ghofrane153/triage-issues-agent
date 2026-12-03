@@ -34,3 +34,9 @@ def test_citation_inventee_supprimee():
 def test_doublons_supprimes():
     fiche = construire_fiche(sortie(["doc-1", "doc-1"], []), DOCS, ISSUES)
     assert len(fiche.passages_documentation) == 1
+
+def test_infos_non_pertinentes_pour_la_categorie_supprimees():
+    s = sortie([], [])
+    s.categorie = "question"
+    s.informations_manquantes = ["version_fastapi", "code_reproductible", "environnement"]
+    assert construire_fiche(s, DOCS, ISSUES).informations_manquantes == ["code_reproductible"]
