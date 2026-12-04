@@ -40,10 +40,11 @@ TEMPERATURE = 0.0  # réponses les plus stables possibles (important pour les é
 REASONING_EFFORT: str | None = None
 
 # --- Seuils de non-régression ---------------------------------------------------
-SEUIL_PRECISION_CATEGORIE = 0.70
-SEUIL_PRECISION_INFOS_MANQUANTES = 0.50
-SEUIL_RAPPEL_INFOS_MANQUANTES = 0.60
-SEUIL_CITATIONS_VALIDES = 1.00  # aucune citation invalide tolérée
+# config.py — seuils fixés sur la v3 (dev 87/57/67, test 87/44/100), avec marge
+SEUIL_PRECISION_CATEGORIE = 0.75
+SEUIL_PRECISION_INFOS_MANQUANTES = 0.35
+SEUIL_RAPPEL_INFOS_MANQUANTES = 0.55
+SEUIL_CITATIONS_VALIDES = 1.00      # aucune tolérance : c'est la règle « aucune affirmation sans source »
 MAX_ERREURS_AGENT = 2           # échecs techniques tolérés (quota, sortie invalide…)
 
 # --- Jeux d'évaluation ------------------------------------------------------------

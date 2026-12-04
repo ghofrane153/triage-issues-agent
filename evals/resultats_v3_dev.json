@@ -1,0 +1,579 @@
+{
+  "date": "2026-12-04T19:36:00",
+  "modele": "openai/gpt-oss-120b",
+  "reasoning_effort": null,
+  "version_prompt": "v3",
+  "split": "dev",
+  "limite": null,
+  "partiel": false,
+  "scores": {
+    "nb_cas": 30,
+    "nb_erreurs_agent": 0,
+    "precision_categorie": 0.867,
+    "precision_infos_manquantes": 0.571,
+    "rappel_infos_manquantes": 0.667,
+    "f1_infos_manquantes": 0.615,
+    "nb_citations": 45,
+    "taux_citations_valides": 1.0,
+    "nb_citations_inventees_par_llm": 2,
+    "nb_fuites": 0,
+    "duree_moyenne_s": 15.8,
+    "tokens_total": 103623,
+    "tokens_moyens_par_cas": 3454,
+    "nb_cas_depuis_cache": 12,
+    "matrice_confusion": {
+      "bug": {
+        "bug": 7,
+        "question": 1,
+        "feature_request": 1
+      },
+      "question": {
+        "question": 8,
+        "feature_request": 1
+      },
+      "feature_request": {
+        "feature_request": 4
+      },
+      "documentation": {
+        "documentation": 5
+      },
+      "autre": {
+        "documentation": 1,
+        "autre": 2
+      }
+    }
+  },
+  "echecs": [],
+  "details": [
+    {
+      "numero": 16390,
+      "url": "https://github.com/fastapi/fastapi/issues/16390",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 2.6,
+      "tokens": {
+        "entree": 3145,
+        "sortie": 585,
+        "total": 3730
+      }
+    },
+    {
+      "numero": 12198,
+      "url": "https://github.com/fastapi/fastapi/issues/12198",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 2.7,
+      "tokens": {
+        "entree": 2884,
+        "sortie": 771,
+        "total": 3655
+      }
+    },
+    {
+      "numero": 11707,
+      "url": "https://github.com/fastapi/fastapi/issues/11707",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.6,
+      "tokens": {
+        "entree": 2947,
+        "sortie": 455,
+        "total": 3402
+      }
+    },
+    {
+      "numero": 12901,
+      "url": "https://github.com/fastapi/fastapi/issues/12901",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "version_fastapi"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 17.1,
+      "tokens": {
+        "entree": 2671,
+        "sortie": 834,
+        "total": 3505
+      }
+    },
+    {
+      "numero": 13111,
+      "url": "https://github.com/fastapi/fastapi/issues/13111",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "etapes_reproduction"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 30.2,
+      "tokens": {
+        "entree": 3661,
+        "sortie": 656,
+        "total": 4317
+      }
+    },
+    {
+      "numero": 16240,
+      "url": "https://github.com/fastapi/fastapi/issues/16240",
+      "categorie_attendue": "feature_request",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "cas_usage"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 22.7,
+      "tokens": {
+        "entree": 2506,
+        "sortie": 464,
+        "total": 2970
+      }
+    },
+    {
+      "numero": 12963,
+      "url": "https://github.com/fastapi/fastapi/issues/12963",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "question",
+      "categorie_ok": false,
+      "infos_en_trop": [],
+      "infos_oubliees": [
+        "environnement",
+        "etapes_reproduction",
+        "version_fastapi",
+        "version_python"
+      ],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.3,
+      "tokens": {
+        "entree": 2298,
+        "sortie": 574,
+        "total": 2872
+      }
+    },
+    {
+      "numero": 12765,
+      "url": "https://github.com/fastapi/fastapi/issues/12765",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "code_reproductible"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 18.5,
+      "tokens": {
+        "entree": 2696,
+        "sortie": 536,
+        "total": 3232
+      }
+    },
+    {
+      "numero": 11586,
+      "url": "https://github.com/fastapi/fastapi/issues/11586",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 20.1,
+      "tokens": {
+        "entree": 3290,
+        "sortie": 612,
+        "total": 3902
+      }
+    },
+    {
+      "numero": 12426,
+      "url": "https://github.com/fastapi/fastapi/issues/12426",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "version_fastapi"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.3,
+      "tokens": {
+        "entree": 2355,
+        "sortie": 619,
+        "total": 2974
+      }
+    },
+    {
+      "numero": 12055,
+      "url": "https://github.com/fastapi/fastapi/issues/12055",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.0,
+      "tokens": {
+        "entree": 2644,
+        "sortie": 558,
+        "total": 3202
+      }
+    },
+    {
+      "numero": 15855,
+      "url": "https://github.com/fastapi/fastapi/issues/15855",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 2.6,
+      "tokens": {
+        "entree": 3291,
+        "sortie": 625,
+        "total": 3916
+      }
+    },
+    {
+      "numero": 11646,
+      "url": "https://github.com/fastapi/fastapi/issues/11646",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 2.7,
+      "tokens": {
+        "entree": 3103,
+        "sortie": 588,
+        "total": 3691
+      }
+    },
+    {
+      "numero": 11134,
+      "url": "https://github.com/fastapi/fastapi/issues/11134",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": false,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 1.6,
+      "tokens": {
+        "entree": 3149,
+        "sortie": 609,
+        "total": 3758
+      }
+    },
+    {
+      "numero": 11211,
+      "url": "https://github.com/fastapi/fastapi/issues/11211",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.6,
+      "tokens": {
+        "entree": 2754,
+        "sortie": 652,
+        "total": 3406
+      }
+    },
+    {
+      "numero": 10997,
+      "url": "https://github.com/fastapi/fastapi/issues/10997",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 20.9,
+      "tokens": {
+        "entree": 3143,
+        "sortie": 855,
+        "total": 3998
+      }
+    },
+    {
+      "numero": 11873,
+      "url": "https://github.com/fastapi/fastapi/issues/11873",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "question",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 10.2,
+      "tokens": {
+        "entree": 2425,
+        "sortie": 380,
+        "total": 2805
+      }
+    },
+    {
+      "numero": 10978,
+      "url": "https://github.com/fastapi/fastapi/issues/10978",
+      "categorie_attendue": "bug",
+      "categorie_obtenue": "bug",
+      "categorie_ok": true,
+      "infos_en_trop": [
+        "environnement"
+      ],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.2,
+      "tokens": {
+        "entree": 3192,
+        "sortie": 810,
+        "total": 4002
+      }
+    },
+    {
+      "numero": 12382,
+      "url": "https://github.com/fastapi/fastapi/issues/12382",
+      "categorie_attendue": "documentation",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 24.8,
+      "tokens": {
+        "entree": 2722,
+        "sortie": 637,
+        "total": 3359
+      }
+    },
+    {
+      "numero": 15713,
+      "url": "https://github.com/fastapi/fastapi/issues/15713",
+      "categorie_attendue": "feature_request",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 15.7,
+      "tokens": {
+        "entree": 2780,
+        "sortie": 544,
+        "total": 3324
+      }
+    },
+    {
+      "numero": 15538,
+      "url": "https://github.com/fastapi/fastapi/issues/15538",
+      "categorie_attendue": "feature_request",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 22.4,
+      "tokens": {
+        "entree": 2904,
+        "sortie": 363,
+        "total": 3267
+      }
+    },
+    {
+      "numero": 11700,
+      "url": "https://github.com/fastapi/fastapi/issues/11700",
+      "categorie_attendue": "question",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": false,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 21.1,
+      "tokens": {
+        "entree": 2860,
+        "sortie": 495,
+        "total": 3355
+      }
+    },
+    {
+      "numero": 13150,
+      "url": "https://github.com/fastapi/fastapi/issues/13150",
+      "categorie_attendue": "feature_request",
+      "categorie_obtenue": "feature_request",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 18.9,
+      "tokens": {
+        "entree": 3382,
+        "sortie": 392,
+        "total": 3774
+      }
+    },
+    {
+      "numero": 14787,
+      "url": "https://github.com/fastapi/fastapi/issues/14787",
+      "categorie_attendue": "autre",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": false,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 21.4,
+      "tokens": {
+        "entree": 3054,
+        "sortie": 509,
+        "total": 3563
+      }
+    },
+    {
+      "numero": 14680,
+      "url": "https://github.com/fastapi/fastapi/issues/14680",
+      "categorie_attendue": "documentation",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [
+        "doc-972",
+        "doc-98"
+      ],
+      "duree_s": 15.6,
+      "tokens": {
+        "entree": 2923,
+        "sortie": 558,
+        "total": 3481
+      }
+    },
+    {
+      "numero": 16160,
+      "url": "https://github.com/fastapi/fastapi/issues/16160",
+      "categorie_attendue": "documentation",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 13.1,
+      "tokens": {
+        "entree": 2596,
+        "sortie": 633,
+        "total": 3229
+      }
+    },
+    {
+      "numero": 14225,
+      "url": "https://github.com/fastapi/fastapi/issues/14225",
+      "categorie_attendue": "documentation",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 20.3,
+      "tokens": {
+        "entree": 2552,
+        "sortie": 415,
+        "total": 2967
+      }
+    },
+    {
+      "numero": 12554,
+      "url": "https://github.com/fastapi/fastapi/issues/12554",
+      "categorie_attendue": "documentation",
+      "categorie_obtenue": "documentation",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 17.3,
+      "tokens": {
+        "entree": 3308,
+        "sortie": 329,
+        "total": 3637
+      }
+    },
+    {
+      "numero": 15324,
+      "url": "https://github.com/fastapi/fastapi/issues/15324",
+      "categorie_attendue": "autre",
+      "categorie_obtenue": "autre",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 19.3,
+      "tokens": {
+        "entree": 2548,
+        "sortie": 418,
+        "total": 2966
+      }
+    },
+    {
+      "numero": 14199,
+      "url": "https://github.com/fastapi/fastapi/issues/14199",
+      "categorie_attendue": "autre",
+      "categorie_obtenue": "autre",
+      "categorie_ok": true,
+      "infos_en_trop": [],
+      "infos_oubliees": [],
+      "citations_invalides": [],
+      "citations_rejetees_llm": [],
+      "duree_s": 21.0,
+      "tokens": {
+        "entree": 2726,
+        "sortie": 638,
+        "total": 3364
+      }
+    }
+  ]
+}
